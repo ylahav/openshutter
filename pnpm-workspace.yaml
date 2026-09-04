@@ -6,20 +6,19 @@ allowBuilds:
   '@nestjs/core': set this to true or false
   '@parcel/watcher': true
   '@scarf/scarf': true
-  '@tensorflow/tfjs-node': true
+  # Native build disabled: no Windows prebuilt is published for tfjs-node and the
+  # source fallback hits a node-pre-gyp spawn EINVAL on Node 22. Backend loads it
+  # lazily behind try/catch, so it boots without the binary (face-recognition and
+  # local AI-tagging degrade). Flip back to true where the binary can be built.
+  '@tensorflow/tfjs-node': false
   canvas: true
   core-js: true
   protobufjs: true
   sharp: true
 
 minimumReleaseAgeExclude:
-  # Entries below were flagged by `pnpm install --frozen-lockfile` on 2026-06-23
-  # because their releases were <24h old. `minimumReleaseAge` in workspace yaml
-  # was not honored by pnpm 11.8 here (only `minimumReleaseAgeExclude` is), so
-  # the exclude list is the working knob. Re-add new versions when fresh dep
-  # releases trip the policy again, or move this to .npmrc / a global config.
-  - '@aws-sdk/client-s3@3.1075.0 || 3.1084.0 || 3.1086.0 || 3.1112.0 || 3.1113.0'
-  - '@aws-sdk/s3-request-presigner@3.1075.0 || 3.1084.0 || 3.1086.0 || 3.1112.0 || 3.1113.0'
+  - '@aws-sdk/client-s3@3.1075.0 || 3.1084.0 || 3.1086.0 || 3.1112.0 || 3.1113.0 || 3.1125.0'
+  - '@aws-sdk/s3-request-presigner@3.1075.0 || 3.1084.0 || 3.1086.0 || 3.1112.0 || 3.1113.0 || 3.1125.0'
   - '@sveltejs/adapter-node@5.5.6'
   - '@sveltejs/kit@2.67.0 || 2.69.3 || 2.70.3'
   - '@testing-library/svelte@5.4.2'
@@ -51,35 +50,35 @@ minimumReleaseAgeExclude:
   - '@typescript-eslint/utils@8.62.0 || 8.64.0'
   - '@typescript-eslint/visitor-keys@8.62.0 || 8.64.0'
   - eslint-plugin-svelte@3.20.0
-  - '@tiptap/core@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-blockquote@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-bold@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-bullet-list@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-code-block@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-code@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-color@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-document@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-dropcursor@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-gapcursor@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-hard-break@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-heading@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-horizontal-rule@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-image@3.27.2 || 3.30.2'
-  - '@tiptap/extension-italic@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-link@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-list-item@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-list-keymap@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-list@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-ordered-list@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-paragraph@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-strike@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-text-align@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-text-style@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-text@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extension-underline@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/extensions@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/pm@3.27.2 || 3.27.4 || 3.30.2'
-  - '@tiptap/starter-kit@3.27.2 || 3.27.4 || 3.30.2'
+  - '@tiptap/core@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-blockquote@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-bold@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-bullet-list@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-code-block@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-code@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-color@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-document@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-dropcursor@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-gapcursor@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-hard-break@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-heading@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-horizontal-rule@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-image@3.27.2 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-italic@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-link@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-list-item@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-list-keymap@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-list@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-ordered-list@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-paragraph@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-strike@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-text-align@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-text-style@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-text@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extension-underline@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/extensions@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/pm@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
+  - '@tiptap/starter-kit@3.27.2 || 3.27.4 || 3.30.2 || 3.31.2'
   - '@vitest/expect@4.1.10'
   - '@vitest/mocker@4.1.10'
   - '@vitest/pretty-format@4.1.10'
@@ -91,7 +90,7 @@ minimumReleaseAgeExclude:
   - marked@18.0.6 || 18.0.10
   - vite@8.1.4
   - eslint@10.7.0
-  - postcss@8.5.17
+  - postcss@8.5.17 || 8.5.27
   - svelte-dnd-action@0.9.74
   - jose@6.2.9
   - svelte-eslint-parser@1.8.1
