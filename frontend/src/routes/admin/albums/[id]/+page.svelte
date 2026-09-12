@@ -7,6 +7,8 @@
 	import { t } from '$stores/i18n';
 	import AlbumBreadcrumbs from '$lib/components/AlbumBreadcrumbs.svelte';
 	import AdminConfirmDialog from '$lib/components/admin/AdminConfirmDialog.svelte';
+	import AlbumFaceReviewDialog from '$lib/components/admin/AlbumFaceReviewDialog.svelte';
+	import { photosReadyForFaceScan } from '$lib/admin/albumFaceReview';
 	import { getPhotoGridUrl, getPhotoFullUrl, getPhotoRotationStyle } from '$lib/utils/photoUrl';
 	import { getAlbumName } from '$lib/utils/albumUtils';
 	import { getPhotoTitle } from '$lib/utils/photoUtils';
@@ -51,6 +53,8 @@
 			thumbnails?: Record<string, string>;
 		};
 		isPublished: boolean;
+		/** Display-only rotation (e.g. from EXIF). Used by face review + thumbnails. */
+		rotation?: number;
 		/** Async processing state. Absent = 'ready' on legacy docs. */
 		processingStatus?: 'pending' | 'processing' | 'ready' | 'failed';
 	}
@@ -88,6 +92,8 @@
 	/** Inline feedback for actions on this page (delete, bulk, etc.) */
 	let error = $state('');
 	let showDeleteDialog = $state(false);
+	let showFaceReview = $state(false);
+	const readyFaceReviewCount = $derived(photosReadyForFaceScan(photos).length);
 	let photoDeleteDialog = $state<{
 		isOpen: boolean;
 		photoId: string | null;
@@ -188,6 +194,15 @@
 		} finally {
 			photosLoading = false;
 		}
+	}
+
+	function requestFaceReview() {
+		if (photosLoading) return;
+		if (readyFaceReviewCount === 0) {
+			adminToast.info({ title: $t('admin.reviewFacesNoReady') });
+			return;
+		}
+		showFaceReview = true;
 	}
 
 	function openPhotoDeleteDialog(photo: Photo) {
@@ -311,26 +326,19 @@
 	}
 
 	function togglePhotoSelection(photoId: string) {
-		if (selectedPhotoIds.has(photoId)) {
-			selectedPhotoIds.delete(photoId);
-		} else {
-			selectedPhotoIds.add(photoId);
-		}
-		selectedPhotoIds = selectedPhotoIds; // Trigger reactivity
+		const next = new Set(selectedPhotoIds);
+		if (next.has(photoId)) next.delete(photoId);
+		else next.add(photoId);
+		selectedPhotoIds = next;
 	}
 
 	function toggleSelectAll() {
-		if (selectedPhotoIds.size === photos.length) {
-			selectedPhotoIds.clear();
-		} else {
-			selectedPhotoIds = new Set(photos.map(p => p._id));
-		}
-		selectedPhotoIds = selectedPhotoIds; // Trigger reactivity
+		selectedPhotoIds =
+			selectedPhotoIds.size === photos.length ? new Set() : new Set(photos.map((p) => p._id));
 	}
 
 	function clearPhotoSelection() {
-		selectedPhotoIds.clear();
-		selectedPhotoIds = selectedPhotoIds;
+		selectedPhotoIds = new Set();
 	}
 
 	async function loadLocations() {
@@ -373,8 +381,7 @@
 			if (result.success) {
 				const msg = result.data?.message || `Updated ${selectedPhotoIds.size} photo(s)`;
 				adminToast.success({ title: msg });
-				selectedPhotoIds.clear();
-				selectedPhotoIds = selectedPhotoIds;
+				selectedPhotoIds = new Set();
 				showLocationDialog = false;
 				showTagsDialog = false;
 				showPeopleDialog = false;
@@ -496,8 +503,7 @@
 					failed++;
 				}
 			}
-			selectedPhotoIds.clear();
-			selectedPhotoIds = selectedPhotoIds;
+			selectedPhotoIds = new Set();
 			await Promise.all([loadAlbum(), loadPhotos()]);
 			if (deleted > 0) {
 				adminToast.success({
@@ -561,8 +567,7 @@
 					? `Re-extracted EXIF for ${result.processedCount} photo(s)${result.failedCount > 0 ? `; ${result.failedCount} failed.` : ''}`
 					: (result.message || 'Re-extracted EXIF for selected photos.');
 				adminToast.success({ title: msg });
-				selectedPhotoIds.clear();
-				selectedPhotoIds = selectedPhotoIds;
+				selectedPhotoIds = new Set();
 				await loadPhotos();
 			} else {
 				error = result.error || 'Failed to re-extract EXIF';
@@ -646,8 +651,7 @@
 					lastDone.message ??
 					`Regenerated thumbnails for ${regenProgress ? regenProgress.processed : 0} photo(s).`;
 				adminToast.success({ title: doneMsg });
-				selectedPhotoIds.clear();
-				selectedPhotoIds = selectedPhotoIds;
+				selectedPhotoIds = new Set();
 				await loadPhotos();
 			} else if (lastDone && !lastDone.success) {
 				error = lastDone.error ?? 'Failed to regenerate thumbnails';
@@ -831,6 +835,14 @@
 						<a href="/admin/photos/upload?albumId={albumId}" class={btnGhost}>
 							{$t('admin.uploadPhotos')}
 						</a>
+						<button
+							type="button"
+							class={btnGhost}
+							disabled={photosLoading || photos.length === 0}
+							onclick={requestFaceReview}
+						>
+							{$t('admin.reviewFaces')}
+						</button>
 						<a href="/admin/albums/new?parentAlbumId={albumId}" class={btnGhost}>
 							{$t('admin.createSubAlbum')}
 						</a>
@@ -1073,23 +1085,28 @@
 					</div>
 				{:else}
 					<div class="relative z-0 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
-						{#each photos as photo}
+						{#each photos as photo (photo._id)}
 							{@const photoUrl = getPhotoGridUrl(photo, '')}
 							{@const photoFallbackUrl = getPhotoFullUrl(photo, '')}
 							{@const isSelected = selectedPhotoIds.has(photo._id)}
 							{@const isProcessing = photo.processingStatus === 'pending' || photo.processingStatus === 'processing'}
 							{@const isFailed = photo.processingStatus === 'failed'}
-							<div class="relative z-0 group">
-								<div class="absolute top-2 left-2 z-10">
+							<div
+								class="relative z-0 group rounded-lg {isSelected
+									? 'ring-4 ring-(--color-primary-500) ring-offset-2 ring-offset-(--color-surface-50-950)'
+									: ''}"
+							>
+								<div class="absolute top-2 left-2 z-20">
 									<input
 										type="checkbox"
 										checked={isSelected}
+										onclick={(e) => e.stopPropagation()}
 										onchange={() => togglePhotoSelection(photo._id)}
-										class="w-5 h-5 text-(--color-primary-600) border-surface-300-700 rounded focus:ring-(--color-primary-500) bg-(--color-surface-50-950)/90"
+										class="h-5 w-5 cursor-pointer rounded border-surface-300-700 bg-(--color-surface-50-950)/90 text-(--color-primary-600) accent-(--color-primary-600) focus:ring-(--color-primary-500)"
 										title={isSelected ? 'Deselect' : 'Select'}
 									/>
 								</div>
-								<div class="relative aspect-square bg-(--color-surface-200-800) rounded-lg overflow-hidden {isSelected ? 'ring-4 ring-(--color-primary-500)' : ''}">
+								<div class="relative aspect-square overflow-hidden rounded-lg bg-(--color-surface-200-800)">
 									{#if isProcessing}
 										<div class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-(--color-surface-100-900) text-(--color-surface-600-400)">
 											<svg class="h-8 w-8 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1265,6 +1282,15 @@
 			if (!o) showDeleteDialog = false;
 		}}
 		onConfirm={deleteAlbum}
+	/>
+{/if}
+
+{#if showFaceReview}
+	<AlbumFaceReviewDialog
+		photos={photos}
+		onClose={() => {
+			showFaceReview = false;
+		}}
 	/>
 {/if}
 

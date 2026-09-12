@@ -34,7 +34,8 @@ export const load: PageLoad = async ({ params, fetch, parent }) => {
 		'member',
 		'setup',
 		'search',
-		'auth'
+		'auth',
+		'models'
 	];
 	const staticAssets = ['favicon.ico', 'favicon.svg', 'robots.txt', 'sitemap.xml'];
 	const lower = alias?.toLowerCase() || '';

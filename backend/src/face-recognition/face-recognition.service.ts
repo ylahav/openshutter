@@ -54,9 +54,8 @@ export class FaceRecognitionService {
 
 		for (const known of knownDescriptors) {
 			const distance = this.euclideanDistance(faceDescriptor, known.descriptor);
-			const confidence = 1 - distance;
-
-			if (confidence >= threshold) {
+			// threshold is a *distance* ceiling (face-api default 0.6). Lower = stricter.
+			if (distance < threshold) {
 				if (!bestMatch || distance < bestMatch.distance) {
 					bestMatch = {
 						personId: known.personId,
@@ -146,9 +145,8 @@ export class FaceRecognitionService {
 
 			for (const known of knownDescriptors) {
 				const distance = this.euclideanDistance(faceDescriptor, known.descriptor);
-				const confidence = 1 - distance; // Convert distance to confidence (lower distance = higher confidence)
-
-				if (confidence >= threshold) {
+				// threshold is a *distance* ceiling (face-api default 0.6). Lower = stricter.
+				if (distance < threshold) {
 					if (!bestMatch || distance < bestMatch.distance) {
 						bestMatch = {
 							personId: known.personId,

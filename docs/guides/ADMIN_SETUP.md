@@ -136,6 +136,7 @@ BACKEND_URL=http://localhost:5000
 - **Album Management**
   - Create, edit, and delete albums
   - Album photo grid: select photos one-by-one (checkbox on each photo) or "Select All" / "Deselect All". Bulk actions: Publish/Unpublish, Set Location, Set Tags, Set Metadata, Re-extract EXIF, Regenerate thumbnails.
+  - **Review faces** on an album: popup, one ready photo at a time (same face UI as photo edit — detect, **Adjust boxes**, assign / Auto Match). See [FACE_RECOGNITION_SETUP.md](./FACE_RECOGNITION_SETUP.md).
   - Regenerate thumbnails (per photo or bulk): corrects orientation in small/medium/large subfolders. Bulk action shows a streaming progress bar ("Regenerating thumbnails… X/Y").
   - Recursive album deletion (deletes sub-albums and photos)
   - Delete albums from the albums list page or individual album pages

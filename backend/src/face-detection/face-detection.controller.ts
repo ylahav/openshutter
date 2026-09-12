@@ -501,6 +501,114 @@ export class FaceDetectionController {
 	}
 
 	/**
+	 * Move one face rectangle (after the editor drags a border).
+	 * Path: POST /api/admin/face-recognition/update-face-box
+	 */
+	@Post('update-face-box')
+	async updateFaceBox(
+		@Req() req: Request,
+		@Body()
+		body: {
+			photoId: string;
+			faceIndex: number;
+			box: { x: number; y: number; width: number; height: number };
+			descriptor?: number[];
+		},
+	) {
+		try {
+			const { photoId, faceIndex, box, descriptor } = body;
+
+			if (!photoId) {
+				throw new BadRequestException('Photo ID is required');
+			}
+			if (typeof faceIndex !== 'number' || faceIndex < 0 || !Number.isInteger(faceIndex)) {
+				throw new BadRequestException('Valid faceIndex is required');
+			}
+			if (
+				!box ||
+				typeof box.x !== 'number' ||
+				typeof box.y !== 'number' ||
+				typeof box.width !== 'number' ||
+				typeof box.height !== 'number' ||
+				!Number.isFinite(box.x) ||
+				!Number.isFinite(box.y) ||
+				!Number.isFinite(box.width) ||
+				!Number.isFinite(box.height) ||
+				box.width < 1 ||
+				box.height < 1
+			) {
+				throw new BadRequestException('Valid box (x, y, width, height) is required');
+			}
+
+			await connectDB();
+			const db = mongoose.connection.db;
+			if (!db) throw new InternalServerErrorException('Database connection not established');
+
+			let objectId: Types.ObjectId;
+			try {
+				objectId = new Types.ObjectId(photoId);
+			} catch (_error) {
+				throw new BadRequestException('Invalid photo ID format');
+			}
+
+			const photo = await db.collection('photos').findOne({ _id: objectId });
+			if (!photo) {
+				throw new NotFoundException('Photo not found');
+			}
+			await this.enforcePhotoOwnership(db, photo, req);
+
+			const existingFaces = (photo.faceRecognition?.faces || []) as any[];
+			if (faceIndex >= existingFaces.length) {
+				throw new BadRequestException('Invalid face index');
+			}
+
+			const updatedFaces = [...existingFaces];
+			updatedFaces[faceIndex] = {
+				...updatedFaces[faceIndex],
+				box: {
+					x: box.x,
+					y: box.y,
+					width: box.width,
+					height: box.height,
+				},
+				...(Array.isArray(descriptor) && descriptor.length === 128
+					? { descriptor }
+					: {}),
+			};
+
+			await db.collection('photos').updateOne(
+				{ _id: objectId },
+				{
+					$set: {
+						'faceRecognition.faces': updatedFaces,
+						'faceRecognition.processedAt': new Date(),
+						updatedAt: new Date(),
+					},
+				},
+			);
+
+			return {
+				success: true,
+				data: {
+					photoId,
+					faceIndex,
+					box: updatedFaces[faceIndex].box,
+				},
+			};
+		} catch (error) {
+			this.logger.error(
+				`Failed to update face box: ${error instanceof Error ? error.message : String(error)}`,
+			);
+			if (error instanceof BadRequestException || error instanceof NotFoundException) {
+				throw error;
+			}
+			throw new InternalServerErrorException(
+				`Failed to update face box: ${error instanceof Error ? error.message : 'Unknown error'}`,
+			);
+		}
+	}
+
+	/**
 	 * Remove a face rectangle from a photo by index.
 	 * Path: POST /api/admin/face-recognition/remove-face
 	 */

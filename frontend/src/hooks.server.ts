@@ -3,6 +3,7 @@ import { jwtVerify } from 'jose';
 import { env } from '$env/dynamic/private';
 import { resolveSiteContext } from '$lib/server/site-context';
 import { ownerCanAccessAdminPath } from '$lib/server/admin-access';
+import { TFJS_WASM_PUBLIC_DIR, tfjsWasmFilename } from '$lib/utils/tfjs-wasm-asset';
 
 // Simple static JWT secret - matches backend
 // Frontend only uses this for UI state (showing user info)
@@ -18,6 +19,29 @@ function getJWTSecret(): Uint8Array {
 const JWT_SECRET = getJWTSecret();
 
 export const handle: Handle = async ({ event, resolve }) => {
+	const path = event.url.pathname;
+
+	// TFJS wasm locateFile uses the current page URL, so photo-edit and album
+	// face-review request `/admin/.../tfjs-backend-wasm-simd.wasm`. Send that to
+	// the static dir *before* the /admin auth gate (otherwise it 404s as a missing
+	// admin page).
+	const wasmFile = tfjsWasmFilename(path);
+	if (wasmFile && !path.startsWith(`${TFJS_WASM_PUBLIC_DIR}/`)) {
+		return Response.redirect(new URL(`${TFJS_WASM_PUBLIC_DIR}/${wasmFile}`, event.url), 302);
+	}
+
+	// Face-api weights live in static/models. adapter-node's sirv serves them
+	// *before* this hook. If a request still reaches here the file is missing —
+	// return a non-HTML 404 so TFJS rejects instead of hanging on the app shell
+	// (or on a force-password-change redirect). Also skip site-context so a
+	// missing model cannot block on MongoDB.
+	if (path.startsWith('/models/')) {
+		return new Response('Not found', {
+			status: 404,
+			headers: { 'content-type': 'text/plain; charset=utf-8' }
+		});
+	}
+
 	// Default anonymous user - this is just for UI state
 	// Backend handles all authentication enforcement
 	event.locals.user = null;
@@ -46,7 +70,6 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.siteContext = await resolveSiteContext(event.cookies, event.request);
 
 	// Force password change: authenticated user with forcePasswordChange must go to change-password page first
-	const path = event.url.pathname;
 	const isPageRequest = !path.startsWith('/api/') && !path.startsWith('/_');
 	if (event.locals.user?.forcePasswordChange && isPageRequest && path !== '/auth/change-password-required' && path !== '/login') {
 		const redirectUrl = new URL('/auth/change-password-required', event.url);

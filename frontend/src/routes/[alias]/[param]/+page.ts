@@ -34,7 +34,8 @@ const RESERVED_FIRST_SEGMENTS = new Set([
 	'login',
 	'developers',
 	'marketplace',
-	'blog'
+	'blog',
+	'models'
 ]);
 
 export const load: PageLoad = async ({ params, fetch, parent }) => {

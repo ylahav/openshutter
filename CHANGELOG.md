@@ -1,5 +1,19 @@
 ## [Unreleased]
 
+### Added
+- **Face boxes can be resized.** On photo edit (and album face review), **Adjust boxes** lets you click-hold a rectangle border and drag it: left/right edges move horizontally, top/bottom move vertically, corners move both. The updated box is saved (`POST /api/admin/face-recognition/update-face-box`).
+- **Album face review.** On `/admin/albums/:id`, **Review faces** opens a popup with the same face section as photo edit: one photo, detected boxes, auto-assigned names when known, assign/update via the dropdown, **Next** = done with that photo.
+
+### Fixed
+- **Adjusting a face box collapsed it to a vertical line.** Drag deltas mixed viewport `clientX` with canvas-relative coordinates, so the first move jumped and crushed the width. Deltas now use `clientX`/`clientY` throughout, the box stays at least ~32 CSS pixels, and a collapsed line can be grabbed from either side to open it again.
+- **Backend `pnpm dev` crashed on Windows with `Could not load the "sharp" module using the win32-x64 runtime`.** The optional `@img/sharp-win32-x64` binary was incomplete (no `index.cjs`). It is now an optional backend dependency, and the workspace lockfile keeps Windows + Linux sharp binaries.
+- **Auto Match Faces used a too-strict cutoff.** The API treated `threshold: 0.6` as a *confidence* floor (`1 - distance >= 0.6`, i.e. distance ≤ 0.4) instead of face-api’s *distance* ceiling (`distance < 0.6`), so typical same-person distances around 0.45–0.55 were dropped. Matching now uses distance.
+- **Mongoose duplicate index on `StorageRestoreScanCache.expiresAt`.** The field had both `index: true` and a TTL `schema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 })`, so MongoDB ignored the TTL options. The path index is gone; only the TTL index remains.
+- **Album photo checkboxes did not show selection.** Toggling the top-left box mutated a `Set` in place (`selectedPhotoIds = selectedPhotoIds`), which Svelte 5 does not treat as a change, so the ring, checked state, and bulk bar never updated. Selection now assigns a new `Set`, and the highlight sits on the card (not the overflow-clipped thumbnail).
+- **`pnpm build:prod` no longer dies when `openshutter-deployment.tar.gz` is locked on Windows** (`EBUSY` from Explorer or antivirus). Cleanup of old archives is optional; if the canonical tarball cannot be replaced, the script writes a timestamped `openshutter-deployment-<iso>.tar.gz` instead of aborting after a successful compile.
+- **Photo edit “Add Person” opened nothing.** The People-field button wrapped `showPeoplePopup = true` in an unused nested function, so the picker never ran. It now opens the people collection popup the same way as Add Location.
+- **Face recognition no longer sits on "Loading face recognition models..." forever in production.** TFJS wasm was requested as `/admin/photos/:id/tfjs-backend-wasm-simd.wasm` (relative to the edit page) and 404'd because Vite never emits those binaries next to the chunk, and WebGL is unavailable on some sessions. Build now copies `@tensorflow/tfjs-backend-wasm` `*.wasm` to `/models/tfjs-wasm/`, `setWasmPaths` points there before any tensor work, stray page-relative wasm GETs 302 to that dir (ahead of the `/admin` auth gate), and backends try WebGL (only if a GPU context exists) → wasm → CPU. Load failures surface the real error instead of a generic "models missing" message.
+
 ## [1.5.0] - 2026-08-19
 
 ### Security

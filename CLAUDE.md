@@ -75,7 +75,7 @@ Two separate surfaces (not the same code path):
 
 ### Face recognition
 
-TensorFlow (`@tensorflow/tfjs-node`) + `face-api.js` run on the backend. Models are loaded at startup; detection and recognition live in `backend/src/face-detection/` and `backend/src/face-recognition/`. Setup: `docs/guides/FACE_RECOGNITION_SETUP.md`.
+Detection runs **in the browser** (`@vladmandic/face-api` + TFJS, including wasm under `/models/tfjs-wasm/`). NestJS only stores results, matches (Euclidean distance `<` 0.6), and assigns people (`backend/src/face-detection/`). Weights live in `frontend/static/models/face-api/`. Album **Review faces** walks ready photos one by one with the same UI as photo edit (**Adjust boxes** resizes a rectangle). Setup: `docs/guides/FACE_RECOGNITION_SETUP.md`.
 
 ### Videos
 

@@ -6,9 +6,121 @@
  */
 
 import { logger } from '$lib/utils/logger'
+import { TFJS_WASM_PUBLIC_DIR } from '$lib/utils/tfjs-wasm-asset'
+
+export const FACE_API_MODEL_BASE_URL = '/models/face-api'
+
+const REQUIRED_MANIFESTS = [
+	`${FACE_API_MODEL_BASE_URL}/tiny_face_detector/tiny_face_detector_model-weights_manifest.json`,
+	`${FACE_API_MODEL_BASE_URL}/face_landmark_68/face_landmark_68_model-weights_manifest.json`,
+	`${FACE_API_MODEL_BASE_URL}/face_recognition/face_recognition_model-weights_manifest.json`,
+] as const
+
+const SSD_MANIFEST_URL = `${FACE_API_MODEL_BASE_URL}/ssd_mobilenetv1/ssd_mobilenetv1_model-weights_manifest.json`
+
+/** First-load of the recognition weights is ~6MB; keep this above typical 3G transfer. */
+export const FACE_API_LOAD_TIMEOUT_MS = 45_000
 
 // Dynamic import to avoid SSR issues
 let faceapi: typeof import('@vladmandic/face-api') | null = null;
+
+/**
+ * TFJS `loadWeights` hangs instead of rejecting when it is fed an HTML body
+ * (SvelteKit 404 page, Cloudflare challenge, password-change redirect). Probe
+ * the manifest with GET and require real JSON before calling loadFromUri.
+ */
+export async function assertJsonManifest(url: string): Promise<void> {
+	const res = await fetch(url, { method: 'GET' })
+	if (!res.ok) {
+		throw new Error(`Face model manifest ${url} returned HTTP ${res.status}`)
+	}
+	const contentType = res.headers.get('content-type') || ''
+	const text = await res.text()
+	const trimmed = text.trimStart()
+	if (
+		contentType.includes('text/html') ||
+		trimmed.startsWith('<!') ||
+		trimmed.startsWith('<html') ||
+		trimmed.startsWith('<HTML')
+	) {
+		throw new Error(`Face model manifest ${url} returned HTML instead of JSON`)
+	}
+	try {
+		JSON.parse(text)
+	} catch {
+		throw new Error(`Face model manifest ${url} is not valid JSON`)
+	}
+}
+
+export function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+	return new Promise<T>((resolve, reject) => {
+		const t = setTimeout(() => {
+			reject(new Error(`${label} timed out after ${ms / 1000}s`))
+		}, ms)
+		promise.then(
+			(value) => {
+				clearTimeout(t)
+				resolve(value)
+			},
+			(err) => {
+				clearTimeout(t)
+				reject(err)
+			},
+		)
+	})
+}
+
+/** Minimal TFJS surface used to pick a backend before loadFromUri. */
+export type TfBackendApi = {
+	setBackend: (name: string) => Promise<boolean>
+	ready: () => Promise<void>
+	getBackend?: () => string
+	setWasmPaths?: (prefix: string) => void
+}
+
+export function canCreateWebGlContext(): boolean {
+	if (typeof document === 'undefined') return false
+	try {
+		const c = document.createElement('canvas')
+		return Boolean(
+			c.getContext('webgl2') || c.getContext('webgl') || c.getContext('experimental-webgl'),
+		)
+	} catch {
+		return false
+	}
+}
+
+/**
+ * vladmandic registers WASM as highest-priority. Vite does not emit the `.wasm`
+ * files next to the chunk, so TFJS fetches them relative to the current page
+ * (`/admin/photos/:id/tfjs-backend-wasm-simd.wasm`) and 404s. Point wasm at
+ * `/models/tfjs-wasm/` (copied at build), skip WebGL when the GPU context is
+ * missing, then try wasm and CPU.
+ */
+export async function selectTfBackend(
+	tf: TfBackendApi,
+	opts?: { hasWebGl?: boolean },
+): Promise<string> {
+	tf.setWasmPaths?.(`${TFJS_WASM_PUBLIC_DIR}/`)
+	const hasWebGl = opts?.hasWebGl ?? canCreateWebGlContext()
+	const candidates = [...(hasWebGl ? ['webgl'] : []), 'wasm', 'cpu']
+	const errors: string[] = []
+	for (const name of candidates) {
+		try {
+			const ok = await tf.setBackend(name)
+			if (ok) {
+				await tf.ready()
+				return tf.getBackend?.() ?? name
+			}
+			errors.push(`${name}: setBackend returned false`)
+		} catch (e) {
+			errors.push(`${name}: ${e instanceof Error ? e.message : String(e)}`)
+		}
+	}
+	throw new Error(
+		`Face detection could not start (tried ${candidates.join(', ')}: ${errors.join('; ')})`,
+	)
+}
 
 async function getFaceApi() {
 	if (typeof window === 'undefined') {
@@ -117,55 +229,55 @@ export class FaceRecognitionService {
 
     this.loadingPromise = (async () => {
       try {
-        // Load face-api.js dynamically (browser only)
-        const faceapi = await getFaceApi();
-        
-        // Load models from public directory
-        // face-api.js expects models in subdirectories matching the model names
-        // We need to specify the full path to each model's directory
-        const MODEL_BASE_URL = '/models/face-api'
-        
-        await Promise.all([
-          faceapi.nets.tinyFaceDetector.loadFromUri(`${MODEL_BASE_URL}/tiny_face_detector`),
-          faceapi.nets.faceLandmark68Net.loadFromUri(`${MODEL_BASE_URL}/face_landmark_68`),
-          faceapi.nets.faceRecognitionNet.loadFromUri(`${MODEL_BASE_URL}/face_recognition`)
-        ])
-
-        // Optional: SSD Mobilenetv1 helps with profile/side faces. Probe the manifest first
-        // so a missing model (some deploys don't ship SSD) doesn't feed a 404 HTML body
-        // into face-api's loader — that path has been known to hang instead of rejecting.
-        try {
-          const ssdManifestUrl = `${MODEL_BASE_URL}/ssd_mobilenetv1/ssd_mobilenetv1_model-weights_manifest.json`
-          const probe = await fetch(ssdManifestUrl, { method: 'HEAD' })
-          if (probe.ok) {
-            await faceapi.nets.ssdMobilenetv1.loadFromUri(`${MODEL_BASE_URL}/ssd_mobilenetv1`)
-            FaceRecognitionService.ssdModelLoaded = true
-            logger.info('Face detection: SSD Mobilenetv1 loaded (profile/side faces)')
-          } else {
-            FaceRecognitionService.ssdModelLoaded = false
-            logger.info(`Face detection: SSD Mobilenetv1 skipped (manifest ${probe.status})`)
-          }
-        } catch (e) {
-          FaceRecognitionService.ssdModelLoaded = false
-          logger.info(
-            `Face detection: SSD Mobilenetv1 skipped: ${e instanceof Error ? e.message : String(e)}`,
-          )
-        }
-
-        this.modelsLoaded = true
-        logger.info('Face detection models loaded successfully')
+        const load = this.loadModelsUncached().then(() => {
+          this.modelsLoaded = true
+          logger.info('Face detection models loaded successfully')
+        })
+        await withTimeout(load, FACE_API_LOAD_TIMEOUT_MS, 'Face recognition model load')
       } catch (error) {
+        // Allow Retry: a rejected promise would otherwise stick forever.
+        this.loadingPromise = null
         logger.error('Failed to load face detection models:', error)
-        logger.error('Model base URL:', '/models/face-api')
+        logger.error('Model base URL:', FACE_API_MODEL_BASE_URL)
         logger.error('Expected structure:')
-        logger.error('  /models/face-api/tiny_face_detector/tiny_face_detector_model-weights_manifest.json')
-        logger.error('  /models/face-api/face_landmark_68/face_landmark_68_model-weights_manifest.json')
-        logger.error('  /models/face-api/face_recognition/face_recognition_model-weights_manifest.json')
-        throw new Error('Failed to load face detection models. Please ensure models are available at /models/face-api with subdirectories: tiny_face_detector, face_landmark_68, face_recognition')
+        logger.error(`  ${REQUIRED_MANIFESTS[0]}`)
+        logger.error(`  ${REQUIRED_MANIFESTS[1]}`)
+        logger.error(`  ${REQUIRED_MANIFESTS[2]}`)
+        throw error instanceof Error
+          ? error
+          : new Error('Failed to load face detection models')
       }
     })()
 
     return this.loadingPromise
+  }
+
+  private static async loadModelsUncached(): Promise<void> {
+    const faceapi = await getFaceApi()
+    const backend = await selectTfBackend(faceapi.tf as TfBackendApi)
+    logger.info(`Face detection TFJS backend: ${backend}`)
+
+    // Reject HTML/404 *before* TFJS sees the body — loadFromUri hangs on HTML.
+    await Promise.all(REQUIRED_MANIFESTS.map((url) => assertJsonManifest(url)))
+
+    await Promise.all([
+      faceapi.nets.tinyFaceDetector.loadFromUri(`${FACE_API_MODEL_BASE_URL}/tiny_face_detector`),
+      faceapi.nets.faceLandmark68Net.loadFromUri(`${FACE_API_MODEL_BASE_URL}/face_landmark_68`),
+      faceapi.nets.faceRecognitionNet.loadFromUri(`${FACE_API_MODEL_BASE_URL}/face_recognition`),
+    ])
+
+    // Optional: SSD Mobilenetv1 helps with profile/side faces.
+    try {
+      await assertJsonManifest(SSD_MANIFEST_URL)
+      await faceapi.nets.ssdMobilenetv1.loadFromUri(`${FACE_API_MODEL_BASE_URL}/ssd_mobilenetv1`)
+      FaceRecognitionService.ssdModelLoaded = true
+      logger.info('Face detection: SSD Mobilenetv1 loaded (profile/side faces)')
+    } catch (e) {
+      FaceRecognitionService.ssdModelLoaded = false
+      logger.info(
+        `Face detection: SSD Mobilenetv1 skipped: ${e instanceof Error ? e.message : String(e)}`,
+      )
+    }
   }
 
   /**

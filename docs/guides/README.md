@@ -16,7 +16,7 @@ Use these documents to **install, deploy, and run** OpenShutter — admins, owne
 | [access-control.md](./access-control.md) | Album permissions |
 | [owner-dashboard.md](./owner-dashboard.md) | Owner-facing features |
 | [WHITE_LABEL.md](./WHITE_LABEL.md) | White-label branding + deployment runbook |
-| [FACE_RECOGNITION_SETUP.md](./FACE_RECOGNITION_SETUP.md) | Face detection setup |
+| [FACE_RECOGNITION_SETUP.md](./FACE_RECOGNITION_SETUP.md) | Face detection: models, photo edit, **Adjust boxes**, album **Review faces**, API |
 | [MANUAL_TEST_DEDICATED_STORAGE.md](./MANUAL_TEST_DEDICATED_STORAGE.md) | QA checklist (dedicated storage) |
 | [PERFORMANCE_IMPROVEMENTS.md](./PERFORMANCE_IMPROVEMENTS.md) | DB indexes and query notes |
 | [TEMPLATING_USER_GUIDE.md](./TEMPLATING_USER_GUIDE.md) | **Templating:** Admin workflows, CMS **alias** naming (`s-login`, …), URLs, creating a theme; points to dev spec |

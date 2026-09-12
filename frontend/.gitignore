@@ -59,6 +59,9 @@ storage/
 !src/routes/api/storage/**
 logs/
 
+# Generated TFJS WASM copies (vite copy-tfjs-wasm plugin)
+static/models/tfjs-wasm/
+
 # Server start timestamp and PID (development only)
 .server-start-time
 .server-pid

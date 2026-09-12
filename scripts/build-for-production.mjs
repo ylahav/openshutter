@@ -43,14 +43,25 @@ function which(cmd) {
 	return probe.status === 0;
 }
 
-function rmrf(target) {
+function isBusyLock(err) {
+	return err?.code === 'EBUSY' || err?.code === 'EPERM' || err?.code === 'EACCES';
+}
+
+function rmrf(target, { optional = false } = {}) {
 	// force:true swallows lock errors silently, which on Windows can leave a
 	// half-deleted directory that later trips downstream file writes. Retry
-	// aggressively; only tolerate ENOENT.
+	// aggressively; only tolerate ENOENT — and EBUSY/EPERM on optional files
+	// (the previous deployment tarball is often held open by Explorer).
 	try {
 		fs.rmSync(target, { recursive: true, force: false, maxRetries: 20, retryDelay: 250 });
+		return true;
 	} catch (err) {
-		if (err.code !== 'ENOENT') throw new Error(`Failed to remove ${target}: ${err.message}`);
+		if (err.code === 'ENOENT') return true;
+		if (optional && isBusyLock(err)) {
+			warn(`Could not remove ${target} (${err.code}) — it may be open in Explorer or another program.`);
+			return false;
+		}
+		throw new Error(`Failed to remove ${target}: ${err.message}`);
 	}
 }
 
@@ -118,7 +129,7 @@ ok('Frontend built successfully');
 // --- Clean up old deployment archives ---
 step('Cleaning up old build files...');
 for (const f of ['openshutter-deployment.tar.gz', 'openshutter-deployment.zip', 'openshutter-image.tar']) {
-	rmrf(path.join(PROJECT_ROOT, f));
+	rmrf(path.join(PROJECT_ROOT, f), { optional: true });
 }
 
 // --- Create deployment package ---
@@ -455,7 +466,6 @@ writeLF(path.join(DEPLOY_DIR, 'start.sh'), START_SCRIPT);
 
 // --- Archive: prefer tar (universally available on Win10+, macOS, Linux) ---
 step('  Creating archive...');
-const TAR_PATH = path.join(PROJECT_ROOT, 'openshutter-deployment.tar.gz');
 if (!which('tar')) die('tar not found. Install tar (Windows 10+ ships it as C:\\\\Windows\\\\System32\\\\tar.exe).');
 // Archive the contents of DEPLOY_DIR (backend/, frontend/, build.sh, ...) directly
 // at the tarball root — no leading `openshutter/` wrapper. `tar xzf` at the deploy
@@ -464,7 +474,15 @@ if (!which('tar')) die('tar not found. Install tar (Windows 10+ ships it as C:\\
 // Use cwd + relative output filename instead of an absolute path: GNU tar (Git
 // for Windows ships it as tar.exe first on PATH) treats `C:` in a filename as a
 // remote host reference and errors with "Cannot connect to C: resolve failed".
-const tarRes = spawnSync('tar', ['-czf', 'openshutter-deployment.tar.gz', '-C', DEPLOY_DIR, '.'], {
+const CANONICAL_TAR = 'openshutter-deployment.tar.gz';
+let tarName = CANONICAL_TAR;
+if (fs.existsSync(path.join(PROJECT_ROOT, tarName))) {
+	const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+	tarName = `openshutter-deployment-${stamp}.tar.gz`;
+	warn(`Previous ${CANONICAL_TAR} is still locked; writing ${tarName} instead.`);
+}
+const TAR_PATH = path.join(PROJECT_ROOT, tarName);
+const tarRes = spawnSync('tar', ['-czf', tarName, '-C', DEPLOY_DIR, '.'], {
 	stdio: 'inherit',
 	shell: false,
 	cwd: PROJECT_ROOT,
@@ -473,7 +491,7 @@ if (tarRes.status !== 0) die(`tar failed with exit code ${tarRes.status}`);
 if (!fs.existsSync(TAR_PATH)) die('Deployment package was not created');
 
 const sizeMB = (fs.statSync(TAR_PATH).size / 1024 / 1024).toFixed(2);
-ok(`  TAR archive created: openshutter-deployment.tar.gz (${sizeMB} MB)`);
+ok(`  TAR archive created: ${tarName} (${sizeMB} MB)`);
 
 // --- Cleanup ---
 rmrf(TEMP_DIR);
@@ -483,12 +501,12 @@ console.log('');
 ok('Production build completed successfully!');
 console.log('');
 step('Files created:');
-console.log(`  ${c.yellow('openshutter-deployment.tar.gz')} - Complete deployment package (${sizeMB} MB)`);
+console.log(`  ${c.yellow(tarName)} - Complete deployment package (${sizeMB} MB)`);
 console.log('');
 step('Next steps:');
-console.log('  1. Copy openshutter-deployment.tar.gz to your deploy dir on the server');
+console.log(`  1. Copy ${tarName} to your deploy dir on the server`);
 console.log('     (e.g. /var/www/yairl.com)');
-console.log('  2. Extract in place: tar -xzf openshutter-deployment.tar.gz');
+console.log(`  2. Extract in place: tar -xzf ${tarName}`);
 console.log('  3. Configure .env.production with your MongoDB URI (external MongoDB required)');
 console.log('     Example: MONGODB_URI=mongodb://your-mongodb-host:27017/openshutter');
 console.log('  4. Install dependencies: chmod +x build.sh && ./build.sh');

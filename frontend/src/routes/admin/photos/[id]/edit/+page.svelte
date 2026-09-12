@@ -1566,9 +1566,7 @@ $effect(() => {
 									<!-- Add Person Button -->
 									<button
 										type="button"
-										onclick={(e) => { e.preventDefault(); e.stopPropagation(); () => {
-											showPeoplePopup = true;
-										(e); }}}
+										onclick={() => (showPeoplePopup = true)}
 										class="w-full px-3 py-2 text-sm border border-surface-300-700 rounded-md bg-(--color-surface-50-950) hover:bg-(--color-surface-50-950) text-(--color-surface-800-200) flex items-center justify-center gap-2"
 									>
 										<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

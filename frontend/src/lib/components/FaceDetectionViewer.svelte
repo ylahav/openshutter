@@ -4,6 +4,15 @@
 	import { logger } from '$lib/utils/logger';
 	import { handleError, handleApiErrorResponse } from '$lib/utils/errorHandler';
 	import { getPhotoRotationStyle } from '$lib/utils/photoUrl';
+	import {
+		FACE_BOX_EDGE_TOLERANCE_PX,
+		cursorForEdge,
+		hitTestFacesEdge,
+		minSourceSizeForScale,
+		resizeBoxByEdge,
+		type BoxEdge,
+		type FaceBox,
+	} from '$lib/admin/faceBoxResize';
 
 	export let imageUrl: string;
 	export let photoId: string;
@@ -30,17 +39,35 @@
 	export let people: Array<{ _id: string; fullName?: unknown; firstName?: unknown }> = [];
 	/** Optional: get display name for a person ID (used in manual-assign dropdown). */
 	export let getPersonName: ((personId: string) => string) | undefined = undefined;
+	/** When true, run Detect Faces once models and the image are ready (album review wizard). */
+	export let autoDetect: boolean = false;
 
 	let isDetecting = false;
 	let addingManual = false;
 	let removingFace = false;
 	let faces: FaceDetection[] = [];
 	let modelsLoaded = false;
+	let modelsError: string | null = null;
 	let isManualMode = false;
+	let isAdjustMode = false;
 	let isDrawing = false;
 	let drawStart: { x: number; y: number } | null = null;
 	let currentRect: { x: number; y: number; width: number; height: number } | null = null;
 	let selectedFaceIndex: number | null = null;
+	let boxOverrides: Record<number, FaceBox> = {};
+	let resizeSession: {
+		faceIndex: number;
+		edge: BoxEdge;
+		startBox: FaceBox;
+		startClientX: number;
+		startClientY: number;
+		scaleX: number;
+		scaleY: number;
+		sourceWidth: number;
+		sourceHeight: number;
+	} | null = null;
+	let skipClickAfterResize = false;
+	let canvasCursor = 'pointer';
 	let faceDescriptors = new Map<number, number[]>();
 	let manualFaces = new Set<number>();
 	/** After user draws a rectangle in manual mode, we show person picker. Box in image coords. */
@@ -51,6 +78,7 @@
 	let prevRotation: number | undefined = undefined;
 	/** One-time: re-detect when photo has rotation + existing faces so boxes use rotated coords. */
 	let didRedetectForRotation = false;
+	let didAutoDetect = false;
 
 	/**
 	 * Create an offscreen canvas with the image drawn at the given display rotation.
@@ -86,32 +114,50 @@
 		return c;
 	}
 
-	onMount(async () => {
-		if (typeof window === 'undefined') return;
-
-		window.addEventListener('keydown', handleKeydown);
-
+	async function loadFaceModels() {
+		modelsError = null;
 		try {
 			await FaceRecognitionService.loadModels();
 			modelsLoaded = true;
 		} catch (error) {
 			logger.error('Failed to load face detection models:', error);
+			const message =
+				error instanceof Error && error.message.trim()
+					? error.message
+					: 'Failed to load face recognition models';
+			modelsError = message;
+			onError?.(message);
 		}
+	}
+
+	onMount(async () => {
+		if (typeof window === 'undefined') return;
+
+		window.addEventListener('keydown', handleKeydown);
+
+		await loadFaceModels();
+		maybeAutoDetect();
 	});
 
 	onDestroy(() => {
 		if (typeof window !== 'undefined') {
 			window.removeEventListener('keydown', handleKeydown);
+			window.removeEventListener('mousemove', handleWindowMouseMove);
+			window.removeEventListener('mouseup', handleWindowMouseUp);
 		}
 	});
 
 	// Always keep the local `faces` array in sync with the detectedFaces prop, even when
 	// it becomes empty (e.g. after the user removes the last face). Otherwise the canvas
 	// keeps the stale rectangles drawn until the next manual refresh.
+	// `boxOverrides` keeps a dragged rectangle until the parent reloads the photo.
+	$: if (detectedFaces.length === 0 && Object.keys(boxOverrides).length > 0) {
+		boxOverrides = {};
+	}
 	$: {
-		const newFaces = detectedFaces.map((face) => ({
+		const newFaces = detectedFaces.map((face, index) => ({
 			descriptor: [] as number[],
-			box: face.box,
+			box: boxOverrides[index] ?? face.box,
 			landmarks: face.landmarks,
 		}));
 		faces = newFaces;
@@ -171,8 +217,26 @@
 			};
 
 			ctx.strokeStyle = strokeColor;
-			ctx.lineWidth = isSelected ? 3 : 2;
+			ctx.lineWidth = isSelected || isAdjustMode ? 3 : 2;
 			ctx.strokeRect(scaledBox.x, scaledBox.y, scaledBox.width, scaledBox.height);
+
+			if (isAdjustMode) {
+				const hs = 4;
+				const handles: Array<[number, number]> = [
+					[scaledBox.x, scaledBox.y],
+					[scaledBox.x + scaledBox.width / 2, scaledBox.y],
+					[scaledBox.x + scaledBox.width, scaledBox.y],
+					[scaledBox.x, scaledBox.y + scaledBox.height / 2],
+					[scaledBox.x + scaledBox.width, scaledBox.y + scaledBox.height / 2],
+					[scaledBox.x, scaledBox.y + scaledBox.height],
+					[scaledBox.x + scaledBox.width / 2, scaledBox.y + scaledBox.height],
+					[scaledBox.x + scaledBox.width, scaledBox.y + scaledBox.height],
+				];
+				ctx.fillStyle = strokeColor;
+				handles.forEach(([hx, hy]) => {
+					ctx.fillRect(hx - hs, hy - hs, hs * 2, hs * 2);
+				});
+			}
 
 			if (face.landmarks) {
 				ctx.fillStyle = '#ff0000';
@@ -215,6 +279,7 @@
 		// Reference reactive deps so Svelte re-runs this when they change
 		void faces;
 		void currentRect;
+		void isAdjustMode;
 		drawFaces();
 	}
 
@@ -275,7 +340,11 @@
 			const detections = await withTimeout(FaceRecognitionService.detectFaces(input));
 
 			if (detections.length === 0) {
-				onError?.('No faces detected in this image');
+				faces = [];
+				if (!opts.silent) {
+					onError?.('No faces detected in this image');
+				}
+				onFaceDetected?.([]);
 				return;
 			}
 
@@ -302,6 +371,7 @@
 				if (!opts.silent) {
 					onSuccess?.('Faces detected successfully');
 				}
+				boxOverrides = {};
 				onFaceDetected?.(detections);
 			} else {
 				await handleApiErrorResponse(response);
@@ -314,27 +384,172 @@
 		}
 	}
 
+	function getSourceSize(): { sourceWidth: number; sourceHeight: number } {
+		const swap = rotation === 90 || rotation === -90;
+		return {
+			sourceWidth: swap ? image.naturalHeight : image.naturalWidth,
+			sourceHeight: swap ? image.naturalWidth : image.naturalHeight,
+		};
+	}
+
+	function getPointerMetrics(e: MouseEvent) {
+		const el = image ?? canvas;
+		const rect = el.getBoundingClientRect();
+		const { sourceWidth, sourceHeight } = getSourceSize();
+		const scaleX = rect.width / sourceWidth;
+		const scaleY = rect.height / sourceHeight;
+		return {
+			displayX: e.clientX - rect.left,
+			displayY: e.clientY - rect.top,
+			clientX: e.clientX,
+			clientY: e.clientY,
+			scaleX,
+			scaleY,
+			sourceWidth,
+			sourceHeight,
+		};
+	}
+
+	function displayBoxes(): FaceBox[] {
+		if (!image) return [];
+		const rect = image.getBoundingClientRect();
+		const { sourceWidth, sourceHeight } = getSourceSize();
+		const scaleX = rect.width / sourceWidth;
+		const scaleY = rect.height / sourceHeight;
+		return faces.map((f) => ({
+			x: f.box.x * scaleX,
+			y: f.box.y * scaleY,
+			width: f.box.width * scaleX,
+			height: f.box.height * scaleY,
+		}));
+	}
+
+	function endResizeSession() {
+		if (!resizeSession) return;
+		window.removeEventListener('mousemove', handleWindowMouseMove);
+		window.removeEventListener('mouseup', handleWindowMouseUp);
+		const { faceIndex, startBox } = resizeSession;
+		const box = faces[faceIndex]?.box;
+		resizeSession = null;
+		canvasCursor = isAdjustMode ? 'default' : 'pointer';
+		if (
+			box &&
+			(box.x !== startBox.x ||
+				box.y !== startBox.y ||
+				box.width !== startBox.width ||
+				box.height !== startBox.height)
+		) {
+			void persistResizedBox(faceIndex, box);
+		}
+	}
+
+	function handleWindowMouseMove(e: MouseEvent) {
+		if (!resizeSession) return;
+		const dx = (e.clientX - resizeSession.startClientX) / resizeSession.scaleX;
+		const dy = (e.clientY - resizeSession.startClientY) / resizeSession.scaleY;
+		const next = resizeBoxByEdge(
+			resizeSession.startBox,
+			resizeSession.edge,
+			dx,
+			dy,
+			minSourceSizeForScale(resizeSession.scaleX),
+			{ width: resizeSession.sourceWidth, height: resizeSession.sourceHeight },
+			minSourceSizeForScale(resizeSession.scaleY),
+		);
+		boxOverrides = { ...boxOverrides, [resizeSession.faceIndex]: next };
+	}
+
+	function handleWindowMouseUp() {
+		endResizeSession();
+	}
+
+	async function persistResizedBox(faceIndex: number, box: FaceBox) {
+		try {
+			let descriptor: number[] | undefined;
+			if (modelsLoaded && image) {
+				const detection = await FaceRecognitionService.detectFaceInRegion(image, box);
+				if (detection?.descriptor) descriptor = Array.from(detection.descriptor);
+			}
+			const response = await fetch('/api/admin/face-recognition/update-face-box', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				credentials: 'include',
+				body: JSON.stringify({ photoId, faceIndex, box, descriptor }),
+			});
+			if (!response.ok) {
+				await handleApiErrorResponse(response);
+			}
+		} catch (error) {
+			logger.error('Update face box failed:', error);
+			onError?.(handleError(error, 'Failed to update face box'));
+		}
+	}
+
 	function handleCanvasMouseDown(e: MouseEvent) {
-		if (!canvas || !image || !isManualMode) return;
-		const rect = canvas.getBoundingClientRect();
-		const x = e.clientX - rect.left;
-		const y = e.clientY - rect.top;
-		drawStart = { x, y };
-		currentRect = { x, y, width: 0, height: 0 };
-		isDrawing = true;
+		if (!canvas || !image) return;
+		if (isManualMode) {
+			const rect = canvas.getBoundingClientRect();
+			const x = e.clientX - rect.left;
+			const y = e.clientY - rect.top;
+			drawStart = { x, y };
+			currentRect = { x, y, width: 0, height: 0 };
+			isDrawing = true;
+			return;
+		}
+		if (!isAdjustMode || faces.length === 0) return;
+		const hit = hitTestFacesEdge(
+			getPointerMetrics(e).displayX,
+			getPointerMetrics(e).displayY,
+			displayBoxes(),
+			FACE_BOX_EDGE_TOLERANCE_PX,
+		);
+		if (!hit) return;
+		e.preventDefault();
+		const metrics = getPointerMetrics(e);
+		selectedFaceIndex = hit.faceIndex;
+		skipClickAfterResize = true;
+		resizeSession = {
+			faceIndex: hit.faceIndex,
+			edge: hit.edge,
+			startBox: { ...faces[hit.faceIndex].box },
+			startClientX: metrics.clientX,
+			startClientY: metrics.clientY,
+			scaleX: metrics.scaleX,
+			scaleY: metrics.scaleY,
+			sourceWidth: metrics.sourceWidth,
+			sourceHeight: metrics.sourceHeight,
+		};
+		window.addEventListener('mousemove', handleWindowMouseMove);
+		window.addEventListener('mouseup', handleWindowMouseUp);
 	}
 
 	function handleCanvasMouseMove(e: MouseEvent) {
-		if (!canvas || !isDrawing || !drawStart) return;
-		const rect = canvas.getBoundingClientRect();
-		const x = e.clientX - rect.left;
-		const y = e.clientY - rect.top;
-		const minX = Math.min(drawStart.x, x);
-		const minY = Math.min(drawStart.y, y);
-		const width = Math.abs(x - drawStart.x);
-		const height = Math.abs(y - drawStart.y);
-		currentRect = { x: minX, y: minY, width, height };
-		drawFaces();
+		if (isManualMode) {
+			if (!canvas || !isDrawing || !drawStart) return;
+			const rect = canvas.getBoundingClientRect();
+			const x = e.clientX - rect.left;
+			const y = e.clientY - rect.top;
+			const minX = Math.min(drawStart.x, x);
+			const minY = Math.min(drawStart.y, y);
+			const width = Math.abs(x - drawStart.x);
+			const height = Math.abs(y - drawStart.y);
+			currentRect = { x: minX, y: minY, width, height };
+			drawFaces();
+			return;
+		}
+		if (resizeSession) return;
+		if (!isAdjustMode || !canvas || !image || faces.length === 0) {
+			canvasCursor = isManualMode ? 'crosshair' : 'pointer';
+			return;
+		}
+		const metrics = getPointerMetrics(e);
+		const hit = hitTestFacesEdge(
+			metrics.displayX,
+			metrics.displayY,
+			displayBoxes(),
+			FACE_BOX_EDGE_TOLERANCE_PX,
+		);
+		canvasCursor = hit ? cursorForEdge(hit.edge) : 'default';
 	}
 
 	function handleCanvasMouseUp(e: MouseEvent) {
@@ -363,11 +578,16 @@
 	}
 
 	function handleCanvasClick(e: MouseEvent) {
+		if (skipClickAfterResize) {
+			skipClickAfterResize = false;
+			return;
+		}
 		if (!canvas || !image || isManualMode) return;
 
 		const rect = canvas.getBoundingClientRect();
-		const scaleX = image.naturalWidth / rect.width;
-		const scaleY = image.naturalHeight / rect.height;
+		const { sourceWidth, sourceHeight } = getSourceSize();
+		const scaleX = sourceWidth / rect.width;
+		const scaleY = sourceHeight / rect.height;
 		const x = (e.clientX - rect.left) * scaleX;
 		const y = (e.clientY - rect.top) * scaleY;
 
@@ -447,6 +667,7 @@
 				// before the parent has finished reloading the photo.
 				faces = faces.filter((_, i) => i !== faceIndex);
 				manualFaces = new Set();
+				boxOverrides = {};
 				onSuccess?.('Face removed');
 				// Reuse the parent's reload hook so detectedFaces + faces stay in sync
 				onFaceDetected?.([]);
@@ -475,10 +696,27 @@
 		}
 	}
 
+	function maybeAutoDetect() {
+		if (
+			!autoDetect ||
+			didAutoDetect ||
+			detectedFaces.length > 0 ||
+			!modelsLoaded ||
+			isDetecting ||
+			!image?.complete ||
+			!image.naturalWidth
+		) {
+			return;
+		}
+		didAutoDetect = true;
+		handleDetectFaces({ silent: true });
+	}
+
 	function handleImageLoad() {
 		if (canvas && image) {
 			drawFaces();
 		}
+		maybeAutoDetect();
 	}
 </script>
 
@@ -496,18 +734,60 @@
 			</button>
 			<button
 				type="button"
-				on:click={() => { isManualMode = !isManualMode; pendingManualBox = null; drawFaces(); }}
+				on:click={() => {
+					isManualMode = !isManualMode;
+					pendingManualBox = null;
+					if (isManualMode) {
+						isAdjustMode = false;
+						canvasCursor = 'crosshair';
+					} else {
+						canvasCursor = 'pointer';
+					}
+					drawFaces();
+				}}
 				class="px-4 py-2 rounded border {isManualMode ? 'bg-amber-100 border-amber-400 text-amber-800' : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'}"
 			>
 				{isManualMode ? 'Cancel manual' : 'Manual selection'}
+			</button>
+			<button
+				type="button"
+				on:click={() => {
+					isAdjustMode = !isAdjustMode;
+					if (isAdjustMode) {
+						isManualMode = false;
+						pendingManualBox = null;
+						canvasCursor = 'default';
+					} else {
+						canvasCursor = 'pointer';
+					}
+					drawFaces();
+				}}
+				disabled={faces.length === 0}
+				class="px-4 py-2 rounded border {isAdjustMode ? 'bg-amber-100 border-amber-400 text-amber-800' : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'} disabled:opacity-50 disabled:cursor-not-allowed"
+			>
+				{isAdjustMode ? 'Done adjusting' : 'Adjust boxes'}
 			</button>
 		</div>
 	</div>
 	{#if isManualMode}
 		<p class="text-sm text-gray-600 mb-2">Draw a rectangle around a face, then choose a person to assign (or add without assigning).</p>
 	{/if}
+	{#if isAdjustMode}
+		<p class="text-sm text-gray-600 mb-2">Click and hold a box border, then drag. Left/right edges move horizontally; top/bottom edges move vertically. Corners move both.</p>
+	{/if}
 
-	{#if !modelsLoaded}
+	{#if modelsError}
+		<div class="text-sm text-red-600 mb-4 flex flex-wrap items-center gap-2">
+			<span>{modelsError}</span>
+			<button
+				type="button"
+				on:click={loadFaceModels}
+				class="px-2 py-1 text-xs rounded border border-red-300 text-red-700 hover:bg-red-50"
+			>
+				Retry
+			</button>
+		</div>
+	{:else if !modelsLoaded}
 		<div class="text-sm text-gray-500 mb-4">Loading face recognition models...</div>
 	{/if}
 
@@ -524,12 +804,20 @@
 			/>
 			<canvas
 				bind:this={canvas}
-				class="absolute top-0 left-0 {isManualMode ? 'cursor-crosshair' : 'cursor-pointer'}"
-				style="pointer-events: auto;"
+				class="absolute top-0 left-0"
+				style="pointer-events: auto; cursor: {canvasCursor};"
 				on:mousedown={handleCanvasMouseDown}
 				on:mousemove={handleCanvasMouseMove}
 				on:mouseup={handleCanvasMouseUp}
-				on:mouseleave={() => { if (isDrawing) { isDrawing = false; drawStart = null; currentRect = null; drawFaces(); } }}
+				on:mouseleave={() => {
+					if (resizeSession) return;
+					if (isDrawing) {
+						isDrawing = false;
+						drawStart = null;
+						currentRect = null;
+						drawFaces();
+					}
+				}}
 				on:click={handleCanvasClick}
 			></canvas>
 		</div>

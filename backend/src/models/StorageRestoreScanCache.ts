@@ -20,7 +20,7 @@ export const StorageRestoreScanCacheSchema = new Schema<IStorageRestoreScanCache
     report: { type: Schema.Types.Mixed },
     folderTree: { type: Schema.Types.Mixed },
     createdAt: { type: Date, default: Date.now },
-    expiresAt: { type: Date, required: true, index: true },
+    expiresAt: { type: Date, required: true },
   },
   { collection: 'storage_restore_scan_cache' },
 );

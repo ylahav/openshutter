@@ -2,6 +2,17 @@ packages:
   - frontend
   - backend
 
+# Keep Windows + Linux sharp binaries in one lockfile (dev on win32, deploy on linux).
+supportedArchitectures:
+  os:
+    - current
+    - win32
+    - linux
+  cpu:
+    - current
+    - x64
+    - arm64
+
 allowBuilds:
   '@nestjs/core': set this to true or false
   '@parcel/watcher': true

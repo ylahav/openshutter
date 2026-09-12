@@ -460,6 +460,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 - [x] **Enhanced Tag System** - Categories, usage tracking, and bulk operations
 - [x] **Bulk Photo Operations** - Apply metadata to multiple photos simultaneously
 - [x] **Face Recognition System** - AI-powered face detection, matching, and auto-tagging
+  - [x] **Album Review faces** — on `/admin/albums/:id`, one ready photo at a time (detect, adjust boxes, auto-assign / name faces). Guide: [`docs/guides/FACE_RECOGNITION_SETUP.md`](docs/guides/FACE_RECOGNITION_SETUP.md)
 - [x] **Photo Metadata Display** - Tags, people, and location shown in photo cards
 - [x] **Popup Dialogs** - Replaced browser alerts with styled confirmation and notification dialogs
 - [x] **Album Reordering** - Drag-and-drop album reordering with accordion navigation (collapsed by default)

@@ -2,11 +2,52 @@ import tailwindcss from '@tailwindcss/vite'
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
 import path from 'path';
+import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 // `__dirname` is a CJS global that Vite only shims when bundling the config.
 // Derive it from import.meta.url so `configLoader: 'native'` works too.
 const dirname = path.dirname(fileURLToPath(import.meta.url));
+
+/** Copy TFJS WASM binaries into static/ so face-api can load them at /models/tfjs-wasm/. */
+function copyTfjsWasmPlugin() {
+	const destDir = path.join(dirname, 'static/models/tfjs-wasm');
+	const copy = () => {
+		const require = createRequire(import.meta.url);
+		let srcDir: string | null = null;
+		try {
+			srcDir = path.join(path.dirname(require.resolve('@tensorflow/tfjs-backend-wasm/package.json')), 'dist');
+		} catch {
+			const pnpmDir = path.join(dirname, 'node_modules/.pnpm');
+			if (fs.existsSync(pnpmDir)) {
+				for (const name of fs.readdirSync(pnpmDir)) {
+					if (!name.startsWith('@tensorflow+tfjs-backend-wasm@')) continue;
+					const dist = path.join(pnpmDir, name, 'node_modules/@tensorflow/tfjs-backend-wasm/dist');
+					if (fs.existsSync(dist)) {
+						srcDir = dist;
+						break;
+					}
+				}
+			}
+		}
+		if (!srcDir || !fs.existsSync(srcDir)) {
+			console.warn('[copy-tfjs-wasm] @tensorflow/tfjs-backend-wasm dist not found');
+			return;
+		}
+		fs.mkdirSync(destDir, { recursive: true });
+		for (const f of fs.readdirSync(srcDir)) {
+			if (f.endsWith('.wasm')) {
+				fs.copyFileSync(path.join(srcDir, f), path.join(destDir, f));
+			}
+		}
+	};
+	return {
+		name: 'copy-tfjs-wasm',
+		buildStart: copy,
+		configureServer: copy,
+	};
+}
 
 // Get configuration from environment variables (for development)
 // These are only used during development - production uses adapter-node
@@ -17,6 +58,7 @@ const BACKEND_URL = process.env.BACKEND_URL || `http://localhost:${BACKEND_PORT}
 
 export default defineConfig({
 	plugins: [
+		copyTfjsWasmPlugin(),
 		tailwindcss(),
 		sveltekit(),
 	],
