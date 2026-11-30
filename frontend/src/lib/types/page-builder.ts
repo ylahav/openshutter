@@ -9,7 +9,7 @@ export interface PageData {
 	pageRole?: 'home' | 'gallery' | 'login' | 'search' | 'blog' | 'album' | 'blog-category' | 'blog-article';
 	parentPageId?: string | null;
 	routeParams?: string[];
-	/** Optional per-page template pack override (`noir` | `studio` | `atelier`). */
+	/** Optional per-page template pack override (`noir` | `studio` | `atelier` | `paper` | `cinematic`). */
 	frontendTemplate?: string;
 	layout?: {
 		zones?: string[];

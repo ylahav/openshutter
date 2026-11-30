@@ -622,9 +622,10 @@
 				<button
 					onclick={() => (playing = !playing)}
 					class="px-2 py-1 rounded hover:bg-white/10 text-sm shrink-0"
-					aria-label="Play/Pause"
+					aria-label={playing ? 'Pause slideshow' : 'Play slideshow'}
+					title={playing ? 'Pause slideshow' : 'Play slideshow'}
 				>
-					{playing ? 'Pause' : 'Play'}
+					{playing ? 'Pause' : 'Slideshow'}
 				</button>
 				<button
 					type="button"

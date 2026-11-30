@@ -9,7 +9,20 @@
 	import { getAlbumName } from '$lib/utils/albumUtils';
 	import { logger } from '$lib/utils/logger';
 	import PhotoLightbox from '$lib/components/PhotoLightbox.svelte';
+	import AlbumCover from '$lib/components/album/AlbumCover.svelte';
+	import AlbumSceneNav from '$lib/components/album/AlbumSceneNav.svelte';
+	import AlbumHighlights from '$lib/components/album/AlbumHighlights.svelte';
+	import AlbumCollaborationPanel from '$lib/components/AlbumCollaborationPanel.svelte';
 	import { getPhotoFullUrl, getPhotoUrl } from '$lib/utils/photoUrl';
+	import { auth } from '$lib/stores/auth';
+	import {
+		anyCollaborationSectionVisible,
+		resolveCollaborationVisibility,
+		showCollabServiceForViewer,
+	} from '$lib/utils/collaboration-visibility';
+	import { resolveAlbumLook, type AlbumCoverStyle } from '$lib/template/album-looks';
+	import { albumSlugFromRouteParams } from '$lib/utils/album-route-params';
+	import { page } from '$app/stores';
 	import AlbumCard from './AlbumCard.svelte';
 	import PhotoCard from './PhotoCard.svelte';
 	import JustifiedPhotoGrid from './JustifiedPhotoGrid.svelte';
@@ -32,6 +45,8 @@
 		showAlbumPageDescription?: boolean;
 		showAlbumPageStats?: boolean;
 		showAlbumHero?: boolean;
+		lookId?: string;
+		coverStyle?: AlbumCoverStyle;
 		albumSource?: 'root' | 'featured' | 'selected' | 'current';
 		selectedAlbums?: string[];
 		rootAlbumId?: string;
@@ -130,6 +145,33 @@
 	const showAlbumHero = $derived(config?.showAlbumHero === true);
 	/** 'root' = root-level albums only (no children), 'featured' = all featured albums (flattened), 'selected' = specific album IDs, 'current' = album from URL (alias) */
 	const albumSource = $derived(config?.albumSource ?? 'root');
+
+	let albums = $state<AlbumCard[]>([]);
+	let loading = $state(true);
+	let currentAlbumPagination = $state<{ page: number; limit: number; total: number; pages: number } | null>(null);
+	let loadingMorePhotos = $state(false);
+	let listError = $state<string | null>(null);
+	let coverImages = $state<Record<string, string>>({});
+	let lastAlbumsReloadKey = $state('');
+	let currentAlbum = $state<any>(null);
+
+	const albumLook = $derived(
+		resolveAlbumLook({
+			albumLookId: albumSource === 'current' ? currentAlbum?.lookId : undefined,
+			moduleLookId: config?.lookId,
+			themeLookId: $siteConfigData?.template?.albumLook,
+			packId: albumGridPack
+		})
+	);
+	const coverStyle = $derived(
+		config?.coverStyle === 'none' ||
+			config?.coverStyle === 'banner' ||
+			config?.coverStyle === 'fullBleed' ||
+			config?.coverStyle === 'split' ||
+			config?.coverStyle === 'stack'
+			? config.coverStyle
+			: albumLook.coverStyle
+	);
 	const includeRoot = $derived(config?.includeRoot ?? true);
 	const showTitle = $derived(config?.showTitle !== false);
 	const showAlbumTitle = $derived(config?.showAlbumTitle ?? showTitle);
@@ -186,13 +228,15 @@
 	const mixedDisplayMode = $derived(config?.mixedDisplayMode === 'interleaved' ? 'interleaved' : 'grouped');
 	/** AlbumsGrid sets `albumsGridVariant`; hide "Sub-albums" / "Photos" row titles unless `showHeading` is explicitly true (same for all packs). */
 	const showGridSectionHeadings = $derived(
-		config?.albumsGridVariant === true
-			? config?.showHeading === true
-			: config?.showHeading === false
-				? false
-				: config?.showHeading === true
-					? true
-					: config?.showSectionLabels !== false
+		albumLook.chromeDensity === 'minimal'
+			? false
+			: config?.albumsGridVariant === true
+				? config?.showHeading === true
+				: config?.showHeading === false
+					? false
+					: config?.showHeading === true
+						? true
+						: config?.showSectionLabels !== false
 	);
 	const albumCardLayout = $derived((config?.albumCardLayout === 'row' ? 'row' : 'stack') as 'stack' | 'row');
 	const themeAlbumCard = $derived($siteConfigData?.template?.albumCard);
@@ -202,13 +246,15 @@
 	const albumCardVisual = $derived(
 		resolveAlbumCardVariant(
 			moduleAlbumCard,
-			themeAlbumCard,
+			albumLook.albumCard ?? themeAlbumCard,
 			albumGridPack,
 			noirAlbumGrid,
 			albumCardLayout
 		)
 	);
-	const photoGridVisual = $derived(resolvePhotoGridVariant(modulePhotoCard, themePhotoCard, albumGridPack));
+	const photoGridVisual = $derived(
+		resolvePhotoGridVariant(modulePhotoCard, albumLook.photoCard ?? themePhotoCard, albumGridPack)
+	);
 	const photoGridForLayout = $derived(
 		mixedDisplayMode === 'interleaved' &&
 			(photoGridVisual === 'largePreview' || photoGridVisual === 'justifiedRows')
@@ -216,7 +262,7 @@
 			: photoGridVisual
 	);
 	const photoCardPres = $derived(photoCardPresentation(photoGridForLayout));
-	const photoCardCaption = $derived(photoCardCaptionPlacement(photoGridForLayout));
+	const photoCardCaption = $derived(albumLook.captionPlacement ?? photoCardCaptionPlacement(photoGridForLayout));
 
 	const albumListBaseClass = $derived.by(() => {
 		if (albumCardVisual === 'compactList') {
@@ -248,11 +294,16 @@
 	const albumGallerySectionClass = $derived(
 		[
 			'pb-albumGallery',
+			'pb-albumGallery--lookDensity',
+			`pb-albumGallery--look-${albumLook.id}`,
 			noirAlbumGrid ? 'pb-albumGallery--noirGrid' : '',
 			albumCardVisual === 'bareSquare' && !noirAlbumGrid ? 'pb-albumGallery--bareSquareAlbums' : '',
 		]
 			.filter(Boolean)
 			.join(' ')
+	);
+	const albumLookGapStyle = $derived(
+		`--pb-look-gap:${albumLook.gapPx}px;--pb-look-gap-mobile:${albumLook.mobileGapPx}px`
 	);
 
 	const largePreviewHeroAspectClass = $derived('pb-albumGallery__aspect pb-albumGallery__aspect--video');
@@ -352,6 +403,8 @@
 			(typeof data?.routeParams?.albumAlias === 'string' && data.routeParams.albumAlias.trim()) ||
 			'';
 		if (fromData) return fromData;
+		const fromRoute = albumSlugFromRouteParams($page?.params);
+		if (fromRoute) return fromRoute;
 		if (browser && typeof window !== 'undefined') {
 			const path = window.location.pathname || '';
 			const match = path.match(/^\/albums\/([^/?#]+)/);
@@ -361,17 +414,6 @@
 	});
 
 	const PHOTO_PAGE_SIZE = 100;
-
-	let albums = $state<AlbumCard[]>([]);
-	let loading = $state(true);
-	/** Photo pagination for `albumSource === 'current'` (API returns paginated photos). */
-	let currentAlbumPagination = $state<{ page: number; limit: number; total: number; pages: number } | null>(null);
-	let loadingMorePhotos = $state(false);
-	/** Template / parent-provided list error (skips internal fetch). */
-	let listError = $state<string | null>(null);
-	let coverImages = $state<Record<string, string>>({});
-	let lastAlbumsReloadKey = $state('');
-	let currentAlbum = $state<any>(null);
 
 	const currentAlbumTitleText = $derived(currentAlbum ? MultiLangUtils.getTextValue(currentAlbum?.name, $currentLanguage) : '');
 	const currentAlbumDescriptionHTML = $derived(
@@ -396,6 +438,33 @@
 	);
 	// Prefer sub-albums count from the fetched payload (we store it on `currentAlbum` when available).
 	const currentAlbumSubAlbumCount = $derived(Number((currentAlbum as any)?.childAlbumCount) || 0);
+	const currentAlbumStatsText = $derived.by(() => {
+		const parts: string[] = [];
+		if (currentAlbumPhotoCount > 0) {
+			parts.push(`${currentAlbumPhotoCount} ${currentAlbumPhotoCount === 1 ? 'photo' : 'photos'}`);
+		}
+		if (currentAlbumSubAlbumCount > 0) {
+			parts.push(
+				`${currentAlbumSubAlbumCount} ${currentAlbumSubAlbumCount === 1 ? 'sub-album' : 'sub-albums'}`
+			);
+		}
+		return parts.join(' · ');
+	});
+	const collabVis = $derived(resolveCollaborationVisibility($siteConfigData?.features));
+	const isAuthed = $derived($auth.authenticated && !!$auth.user);
+	const canModerateAlbum = $derived(
+		!!(
+			isAuthed &&
+			$auth.user &&
+			currentAlbum &&
+			($auth.user.role === 'admin' || $auth.user.id === currentAlbum.createdBy)
+		)
+	);
+	const showCollabPanel = $derived(
+		albumSource === 'current' &&
+			!!currentAlbum &&
+			anyCollaborationSectionVisible(collabVis, isAuthed, !!canModerateAlbum)
+	);
 
 	let lightboxOpen = $state(false);
 	let lightboxIndex = $state(0);
@@ -803,7 +872,7 @@
 	}
 </script>
 
-<section class={albumGallerySectionClass}>
+<section class={albumGallerySectionClass} style={albumLookGapStyle}>
 	<div class="pb-albumGallery__container">
 		{#if listError}
 			<p class="pb-albumGallery__injectedError">{listError}</p>
@@ -830,51 +899,24 @@
 			</div>
 		{:else}
 			{#if albumSource === 'current' && currentAlbum}
-				{#if showAlbumHero}
-					<div class="alb-hero pb-albumGallery__hero">
-						{#if currentAlbumHeroImage}
-							<img class="alb-hero-img" src={currentAlbumHeroImage} alt={currentAlbumTitleText || 'Album cover'} />
-						{/if}
-						<div class="alb-ov"></div>
-						<div class="alb-content">
-							<a class="alb-back" href="/albums">← albums</a>
-							<h1 class="alb-title">{currentAlbumTitleText}</h1>
-							{#if currentAlbumDescriptionText}
-								<p class="alb-desc">{currentAlbumDescriptionText}</p>
-							{/if}
-						</div>
-					</div>
+				{#if showAlbumHero || coverStyle !== 'none'}
+				<AlbumCover
+					style={coverStyle}
+					imageUrl={currentAlbumHeroImage}
+					title={showAlbumPageTitle ? currentAlbumTitleText : ''}
+					description={showAlbumPageDescription ? currentAlbumDescriptionText : ''}
+					stats={showAlbumPageStats ? currentAlbumStatsText : ''}
+				/>
 				{/if}
-				{#if !showAlbumHero}
-					<div class="pb-albumGallery__pageHeaderWrap">
-						<div class="pb-albumGallery__pageHeaderCard">
-							{#each albumHeaderFieldOrder as field (field)}
-								{#if field === 'albumTitle' && showAlbumPageTitle}
-									{#if currentAlbumTitleText}
-										<h1 class="pb-albumGallery__pageTitle">
-											{currentAlbumTitleText}
-										</h1>
-									{/if}
-								{:else if field === 'albumDescription' && showAlbumPageDescription}
-									{#if currentAlbumDescriptionHTML}
-										<div class="pb-albumGallery__pageDescription">
-											{@html currentAlbumDescriptionHTML}
-										</div>
-									{/if}
-								{:else if field === 'albumStats' && showAlbumPageStats}
-									<div class="pb-albumGallery__stats">
-										{#if currentAlbumPhotoCount > 0}
-											<span>{currentAlbumPhotoCount} {currentAlbumPhotoCount === 1 ? 'photo' : 'photos'}</span>
-										{/if}
-										{#if currentAlbumSubAlbumCount > 0}
-											{#if currentAlbumPhotoCount > 0}<span class="pb-albumGallery__statsSep">•</span>{/if}
-											<span>{currentAlbumSubAlbumCount} {currentAlbumSubAlbumCount === 1 ? 'sub-album' : 'sub-albums'}</span>
-										{/if}
-									</div>
-								{/if}
-							{/each}
-						</div>
-					</div>
+				{#if albumLook.showSceneNav}
+					<AlbumSceneNav albums={albumItems} />
+				{/if}
+				{#if albumLook.showHighlights}
+					<AlbumHighlights
+						photos={photoItems}
+						limit={albumLook.highlightsCount}
+						onopen={(photo) => openLightboxForPhoto(photo)}
+					/>
 				{/if}
 			{/if}
 
@@ -917,7 +959,7 @@
 							<div class="pb-albumGallery__photosJustified">
 								<JustifiedPhotoGrid
 									photos={photoItems}
-									gapPx={4}
+									gapPx={albumLook.gapPx}
 									targetRowHeight={220}
 									onopen={({ photo }) => openLightboxForPhoto(photo)}
 								/>
@@ -1056,7 +1098,26 @@
 		startIndex={lightboxIndex}
 		isOpen={lightboxOpen}
 		onClose={() => (lightboxOpen = false)}
-		autoPlay={false}
-		intervalMs={4000}
+		autoPlay={albumLook.slideshowAutoplay}
+		intervalMs={albumLook.slideshowIntervalMs}
+		albumCollaboration={showCollabServiceForViewer(collabVis, 'comments', isAuthed, !!canModerateAlbum) &&
+		currentAlbum
+			? {
+					albumId: String(currentAlbum._id),
+					albumCreatorId: String(currentAlbum.createdBy ?? ''),
+					albumAlias: String(currentAlbum.alias ?? '')
+				}
+			: undefined}
+	/>
+{/if}
+
+{#if showCollabPanel && currentAlbum}
+	<AlbumCollaborationPanel
+		albumId={String(currentAlbum._id)}
+		albumCreatorId={String(currentAlbum.createdBy ?? '')}
+		albumAlias={String(currentAlbum.alias ?? '')}
+		showActivity={showCollabServiceForViewer(collabVis, 'activity', isAuthed, !!canModerateAlbum)}
+		showTasks={showCollabServiceForViewer(collabVis, 'tasks', isAuthed, !!canModerateAlbum)}
+		showComments={showCollabServiceForViewer(collabVis, 'comments', isAuthed, !!canModerateAlbum)}
 	/>
 {/if}

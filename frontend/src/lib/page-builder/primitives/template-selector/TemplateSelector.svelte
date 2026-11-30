@@ -73,11 +73,11 @@
 				throw new Error(`Failed to load themes (${res.status})`);
 			}
 			const result = await res.json();
-			const validPacks = new Set(['noir', 'studio', 'atelier']);
+			const validPacks = new Set(['noir', 'studio', 'atelier', 'paper', 'cinematic']);
 			const raw = (Array.isArray(result) ? result : result.data || []).filter((t: any) =>
 				validPacks.has(String(t.baseTemplate ?? 'noir').toLowerCase())
 			);
-			const order = ['noir', 'studio', 'atelier'];
+			const order = ['noir', 'studio', 'atelier', 'paper', 'cinematic'];
 			const sorted = [...raw].sort((a: any, b: any) => {
 				const aIdx = a.isBuiltIn ? order.indexOf(a.baseTemplate) : -1;
 				const bIdx = b.isBuiltIn ? order.indexOf(b.baseTemplate) : -1;

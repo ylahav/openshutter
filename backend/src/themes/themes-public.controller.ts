@@ -35,7 +35,7 @@ export class ThemesPublicController {
   async listPublished() {
     try {
       const collection = this.getCollection();
-      const validPacks = ['noir', 'studio', 'atelier'];
+      const validPacks = ['noir', 'studio', 'atelier', 'paper', 'cinematic'];
       const themes = await collection
         .find({ isPublished: { $ne: false }, baseTemplate: { $in: validPacks } })
         .sort({ createdAt: -1 })

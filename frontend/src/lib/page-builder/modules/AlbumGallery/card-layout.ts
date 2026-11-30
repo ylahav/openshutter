@@ -91,7 +91,8 @@ export function resolveAlbumCardVariant(
 	if (explicit) return explicit;
 	if (noirAlbumGrid && albumCardLayout === 'stack') return 'bareSquare';
 	if (albumCardLayout === 'row') return 'editorialList';
-	if (packId === 'atelier') return 'editorialList';
+	if (packId === 'atelier' || packId === 'paper') return 'editorialList';
+	if (packId === 'cinematic') return 'permanentOverlay';
 	if (packId === 'studio') return 'roundedCard';
 	return 'roundedCard';
 }
@@ -105,8 +106,9 @@ export function resolvePhotoGridVariant(
 	const explicit = parsePhotoGridVariant(moduleVariant) ?? parsePhotoGridVariant(themeVariant);
 	if (explicit) return explicit;
 	if (packId === 'noir') return 'squareTight';
-	if (packId === 'atelier') return 'portrait34';
+	if (packId === 'atelier' || packId === 'paper') return 'portrait34';
 	if (packId === 'studio') return 'landscape43';
+	if (packId === 'cinematic') return 'justifiedRows';
 	return 'default';
 }
 

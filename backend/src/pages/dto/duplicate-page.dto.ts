@@ -6,7 +6,7 @@ import { IsArray, IsOptional, IsString, IsIn } from 'class-validator';
  * so the copy does not collide with the original role+pack pair.
  */
 export class DuplicatePageDto {
-	/** Target pack: `noir` | `studio` | `atelier`, or omit / empty string for the default variant. */
+	/** Target pack: `noir` | `studio` | `atelier` | `paper` | `cinematic`, or omit / empty string for the default variant. */
 	@IsOptional()
 	@IsString()
 	frontendTemplate?: string;
@@ -15,7 +15,7 @@ export class DuplicatePageDto {
 	@IsOptional()
 	@IsArray()
 	@IsString({ each: true })
-	@IsIn(['noir', 'studio', 'atelier'], { each: true })
+	@IsIn(['noir', 'studio', 'atelier', 'paper', 'cinematic'], { each: true })
 	frontendTemplates?: string[];
 
 	@IsOptional()

@@ -8,6 +8,7 @@ import { IPhoto } from '../models/Photo';
 import { AlbumLeadingPhotoService } from '../services/album-leading-photo';
 import { StorageManager } from '../services/storage/manager';
 import { resolveOwnerStorageContext } from '../services/storage/owner-storage-context';
+import { normalizeAlbumLookId } from '../common/utils/album-looks';
 
 /** When present, used to include private albums the user is allowed to see (creator, allowedUsers, allowedGroups).
  * If ownerSiteId is set, results must also belong to that owner (album.createdBy === ownerSiteId).
@@ -1202,6 +1203,7 @@ export class AlbumsService {
       allowedUsers?: string[];
       allowedGroups?: string[];
       metadata?: Record<string, unknown>;
+      lookId?: string | null;
     },
     context: { userId: string; role: string },
   ): Promise<any> {
@@ -1261,6 +1263,16 @@ export class AlbumsService {
               : null;
     }
     if (updateData.metadata !== undefined) update.metadata = updateData.metadata;
+    if (updateData.lookId !== undefined) {
+      const raw = String(updateData.lookId ?? '').trim().toLowerCase();
+      if (!raw || raw === 'auto' || raw === 'inherit') {
+        update.lookId = null;
+      } else {
+        const look = normalizeAlbumLookId(raw);
+        if (!look) throw new BadRequestException('Invalid lookId');
+        update.lookId = look;
+      }
+    }
     if (updateData.allowedUsers !== undefined && Array.isArray(updateData.allowedUsers)) {
       update.allowedUsers = updateData.allowedUsers
         .filter((userId: any) => userId && Types.ObjectId.isValid(userId))

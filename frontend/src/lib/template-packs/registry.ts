@@ -85,6 +85,48 @@ const packLoaders: Record<TemplatePackId, () => Promise<TemplatePack>> = {
 				Login: packPage<PackLoginPageProps>(Login)
 			}
 		};
+	},
+	paper: async () => {
+		const [Album, About, Search, Contact, CmsPage, Login] = await Promise.all([
+			import('$templates/paper/Album.svelte'),
+			import('$templates/paper/About.svelte'),
+			import('$templates/paper/Search.svelte'),
+			import('$templates/paper/Contact.svelte'),
+			import('$templates/paper/CmsPage.svelte'),
+			loginRegistryStub()
+		]);
+		return {
+			name: 'paper',
+			pages: {
+				Album: packPage<PackAlbumPageProps>(Album),
+				About: packPage<PackAboutPageProps>(About),
+				Search: packPage<PackSearchPageProps>(Search),
+				Contact: packPage<PackContactPageProps>(Contact),
+				CmsPage: packPage<PackCmsPageProps>(CmsPage),
+				Login: packPage<PackLoginPageProps>(Login)
+			}
+		};
+	},
+	cinematic: async () => {
+		const [Album, About, Search, Contact, CmsPage, Login] = await Promise.all([
+			import('$templates/cinematic/Album.svelte'),
+			import('$templates/cinematic/About.svelte'),
+			import('$templates/cinematic/Search.svelte'),
+			import('$templates/cinematic/Contact.svelte'),
+			import('$templates/cinematic/CmsPage.svelte'),
+			loginRegistryStub()
+		]);
+		return {
+			name: 'cinematic',
+			pages: {
+				Album: packPage<PackAlbumPageProps>(Album),
+				About: packPage<PackAboutPageProps>(About),
+				Search: packPage<PackSearchPageProps>(Search),
+				Contact: packPage<PackContactPageProps>(Contact),
+				CmsPage: packPage<PackCmsPageProps>(CmsPage),
+				Login: packPage<PackLoginPageProps>(Login)
+			}
+		};
 	}
 };
 

@@ -9,7 +9,7 @@ export class CreateThemeDto {
   description?: string;
 
   @IsString()
-  @IsIn(['noir', 'studio', 'atelier'])
+  @IsIn(['noir', 'studio', 'atelier', 'paper', 'cinematic'])
   baseTemplate: string;
 
   @IsOptional()
@@ -36,4 +36,17 @@ export class CreateThemeDto {
   @IsOptional()
   @IsObject()
   headerConfig?: Record<string, unknown>;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['clean-white', 'glass-dark', 'paper', 'cinematic', 'session-soft'])
+  albumLook?: string;
+
+  @IsOptional()
+  @IsString()
+  albumCard?: string;
+
+  @IsOptional()
+  @IsString()
+  photoCard?: string;
 }

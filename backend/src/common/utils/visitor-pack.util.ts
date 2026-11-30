@@ -1,5 +1,5 @@
 /** Visitor template packs (must match frontend `$lib/template/packs/ids`). */
-export const VISITOR_TEMPLATE_PACKS = ['noir', 'studio', 'atelier'] as const;
+export const VISITOR_TEMPLATE_PACKS = ['noir', 'studio', 'atelier', 'paper', 'cinematic'] as const;
 export type VisitorTemplatePackId = (typeof VISITOR_TEMPLATE_PACKS)[number];
 
 export function normalizeVisitorPack(value: unknown): VisitorTemplatePackId | null {

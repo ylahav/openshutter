@@ -59,14 +59,14 @@ export class CreatePageDto {
 
 	/** Optional per-page template pack override. */
 	@IsString()
-	@IsIn(['noir', 'studio', 'atelier'])
+	@IsIn(['noir', 'studio', 'atelier', 'paper', 'cinematic'])
 	@IsOptional()
 	frontendTemplate?: string;
 
 	/** Optional multi-pack assignment. Empty / omitted means default fallback variant. */
 	@IsArray()
 	@IsString({ each: true })
-	@IsIn(['noir', 'studio', 'atelier'], { each: true })
+	@IsIn(['noir', 'studio', 'atelier', 'paper', 'cinematic'], { each: true })
 	@IsOptional()
 	frontendTemplates?: string[];
 	

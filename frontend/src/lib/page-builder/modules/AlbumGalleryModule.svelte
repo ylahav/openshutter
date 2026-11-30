@@ -10,6 +10,8 @@
 		showAlbumPageDescription?: boolean;
 		showAlbumPageStats?: boolean;
 		showAlbumHero?: boolean;
+		lookId?: string;
+		coverStyle?: 'none' | 'banner' | 'fullBleed' | 'split' | 'stack';
 		albumSource?: 'root' | 'featured' | 'selected' | 'current';
 		selectedAlbums?: string[];
 		rootAlbumId?: string;
@@ -57,6 +59,8 @@
 		showAlbumPageDescription = true,
 		showAlbumPageStats = true,
 		showAlbumHero = false,
+		lookId = undefined,
+		coverStyle = undefined,
 		albumSource = 'root',
 		selectedAlbums = undefined,
 		rootAlbumId = undefined,
@@ -102,6 +106,8 @@
 		showAlbumPageDescription?: AlbumGalleryProps['showAlbumPageDescription'];
 		showAlbumPageStats?: AlbumGalleryProps['showAlbumPageStats'];
 		showAlbumHero?: AlbumGalleryProps['showAlbumHero'];
+		lookId?: AlbumGalleryProps['lookId'];
+		coverStyle?: AlbumGalleryProps['coverStyle'];
 		albumSource?: AlbumGalleryProps['albumSource'];
 		selectedAlbums?: AlbumGalleryProps['selectedAlbums'];
 		rootAlbumId?: AlbumGalleryProps['rootAlbumId'];
@@ -152,6 +158,8 @@
 			showAlbumPageDescription,
 			showAlbumPageStats,
 			showAlbumHero,
+			lookId,
+			coverStyle,
 			albumSource,
 			selectedAlbums,
 			rootAlbumId,

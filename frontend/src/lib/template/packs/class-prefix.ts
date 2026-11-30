@@ -4,7 +4,9 @@ import { normalizeTemplatePackId, type TemplatePackId } from '$lib/template-pack
 const PREFIX_BY_PACK: Record<TemplatePackId, string> = {
 	noir: 'n',
 	studio: 's',
-	atelier: 'a'
+	atelier: 'a',
+	paper: 'p',
+	cinematic: 'c'
 };
 
 const PREFIX_TOKEN = /^[a-z0-9]{1,12}$/;

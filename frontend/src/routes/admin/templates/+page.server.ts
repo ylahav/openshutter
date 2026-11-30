@@ -1,8 +1,8 @@
 import type { PageServerLoad } from './$types';
 import { backendGet, parseBackendResponse } from '$lib/utils/backend-api';
 
-const VALID_PACKS = new Set(['noir', 'studio', 'atelier']);
-const BUILTIN_ORDER = ['noir', 'studio', 'atelier'];
+const VALID_PACKS = new Set(['noir', 'studio', 'atelier', 'paper', 'cinematic']);
+const BUILTIN_ORDER = ['noir', 'studio', 'atelier', 'paper', 'cinematic'];
 
 function normalizeThemes(raw: unknown[]): unknown[] {
 	const filtered = raw.filter(

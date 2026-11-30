@@ -15,6 +15,8 @@
 }
 
 .pb-albumGallery {
+	--pb-look-gap: 1.25rem;
+	--pb-look-gap-mobile: 0.75rem;
 	container-type: inline-size;
 	min-width: 0;
 	overflow-x: hidden;
@@ -197,10 +199,10 @@
 	&__list--photos {
 		display: grid;
 		grid-template-columns: 1fr;
-		gap: 1.25rem;
+		gap: var(--pb-look-gap-mobile, 1.25rem);
 		@media (min-width: 768px) {
 			grid-template-columns: repeat(2, minmax(0, 1fr));
-			gap: 1.5rem;
+			gap: var(--pb-look-gap, 1.5rem);
 		}
 		@media (min-width: 1280px) {
 			grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -268,12 +270,13 @@
 
 	&__largePreview {
 		display: grid;
-		gap: 1.25rem;
+		gap: var(--pb-look-gap-mobile, 1.25rem);
 		margin-bottom: 2rem;
 		min-width: 0;
 		@media (min-width: 900px) {
 			grid-template-columns: 1.15fr 1fr;
 			align-items: start;
+			gap: var(--pb-look-gap, 1.25rem);
 		}
 	}
 
@@ -1409,5 +1412,210 @@
 			right: 0;
 			text-align: right;
 		}
+	}
+}
+
+.pb-albumCover {
+	position: relative;
+	margin-bottom: 1.5rem;
+	overflow: hidden;
+	background: var(--tp-surface-1);
+	color: var(--tp-fg);
+
+	&--banner {
+		min-height: 300px;
+		height: 45vh;
+		display: flex;
+		align-items: flex-end;
+	}
+
+	&--fullBleed {
+		min-height: 70vh;
+		height: 85vh;
+		display: flex;
+		align-items: flex-end;
+	}
+
+	&--split {
+		display: grid;
+		grid-template-columns: 1fr;
+		@media (min-width: 768px) {
+			grid-template-columns: 1.1fr 0.9fr;
+			min-height: 420px;
+		}
+	}
+
+	&--stack {
+		display: flex;
+		flex-direction: column;
+	}
+
+	&--plain {
+		padding: 1.5rem 1rem 0;
+		background: transparent;
+	}
+
+	&__img {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		display: block;
+	}
+
+	&--split &__img,
+	&--stack &__img {
+		position: static;
+		height: 100%;
+		min-height: 240px;
+	}
+
+	&__ov {
+		position: absolute;
+		inset: 0;
+		background: linear-gradient(to top, color-mix(in srgb, var(--tp-canvas) 88%, transparent), transparent);
+	}
+
+	&__content,
+	&__splitCopy,
+	&__stackCopy {
+		position: relative;
+		z-index: 2;
+		padding: 1.5rem 1.25rem 2rem;
+		@media (min-width: 640px) {
+			padding: 2rem 2rem 2.5rem;
+		}
+	}
+
+	&__splitMedia,
+	&__stackMedia {
+		min-height: 220px;
+		background: var(--tp-surface-2);
+		overflow: hidden;
+	}
+
+	&__back {
+		display: inline-block;
+		font-size: 0.7rem;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+		color: var(--tp-fg-muted);
+		text-decoration: none;
+		margin-bottom: 0.75rem;
+	}
+
+	&__title {
+		margin: 0 0 0.5rem;
+		font-family: var(--os-font-heading);
+		font-size: clamp(1.5rem, 4vw, 2.75rem);
+		font-weight: 300;
+		line-height: 1.15;
+	}
+
+	&__desc,
+	&__stats {
+		margin: 0;
+		max-width: 36rem;
+		color: var(--tp-fg-muted);
+		font-size: 0.9rem;
+		line-height: 1.5;
+	}
+
+	&__stats {
+		margin-top: 0.75rem;
+		font-size: 0.75rem;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+	}
+}
+
+.pb-albumScenes {
+	position: sticky;
+	top: 0;
+	z-index: 20;
+	background: color-mix(in srgb, var(--tp-canvas) 92%, transparent);
+	backdrop-filter: blur(8px);
+	margin-bottom: 1rem;
+}
+
+.pb-albumScenes__track {
+	display: flex;
+	gap: 0.5rem;
+	overflow-x: auto;
+	padding: 0.75rem 0;
+	scrollbar-width: thin;
+}
+
+.pb-albumScenes__chip {
+	flex-shrink: 0;
+	padding: 0.4rem 0.85rem;
+	border: 1px solid var(--tp-border);
+	border-radius: 999px;
+	color: var(--tp-fg);
+	text-decoration: none;
+	font-size: 0.8rem;
+	white-space: nowrap;
+}
+
+.pb-albumHighlights {
+	margin-bottom: 1.5rem;
+}
+
+.pb-albumHighlights__track {
+	display: flex;
+	gap: 0.5rem;
+	overflow-x: auto;
+	padding-bottom: 0.5rem;
+	scrollbar-width: thin;
+}
+
+.pb-albumHighlights__item {
+	flex: 0 0 auto;
+	width: min(70vw, 280px);
+	aspect-ratio: 16 / 10;
+	padding: 0;
+	border: 0;
+	background: var(--tp-surface-2);
+	cursor: pointer;
+	overflow: hidden;
+}
+
+.pb-albumHighlights__img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+
+.pb-albumGallery--look-clean-white {
+	background: color-mix(in srgb, var(--tp-canvas) 92%, white);
+}
+
+.pb-albumGallery--look-glass-dark {
+	background: var(--tp-canvas);
+}
+
+.pb-albumGallery--look-paper {
+	background: color-mix(in srgb, var(--tp-canvas) 88%, #f3efe6);
+}
+
+.pb-albumGallery--look-cinematic {
+	background: var(--tp-canvas);
+	padding-block-start: 0;
+}
+
+.pb-albumGallery--look-session-soft {
+	background: color-mix(in srgb, var(--tp-canvas) 90%, #f3e8ee);
+
+	.pb-photoCard,
+	.pb-albumHighlights__item,
+	.pb-albumCover {
+		border-radius: 1rem;
+		overflow: hidden;
+	}
+
+	.pb-albumScenes__chip {
+		border-radius: 999px;
 	}
 }

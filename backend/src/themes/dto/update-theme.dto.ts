@@ -11,7 +11,7 @@ export class UpdateThemeDto {
 
   @IsOptional()
   @IsString()
-  @IsIn(['noir', 'studio', 'atelier'])
+  @IsIn(['noir', 'studio', 'atelier', 'paper', 'cinematic'])
   baseTemplate?: string;
 
   @IsOptional()
@@ -64,4 +64,17 @@ export class UpdateThemeDto {
   @IsOptional()
   @IsBoolean()
   isPublished?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['clean-white', 'glass-dark', 'paper', 'cinematic', 'session-soft'])
+  albumLook?: string;
+
+  @IsOptional()
+  @IsString()
+  albumCard?: string;
+
+  @IsOptional()
+  @IsString()
+  photoCard?: string;
 }

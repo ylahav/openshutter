@@ -17,6 +17,10 @@
 			await import('$templates/studio/styles/_login.scss');
 		} else if (templateName === 'atelier') {
 			await import('$templates/atelier/styles/styles.scss');
+		} else if (templateName === 'paper') {
+			await import('$templates/paper/styles.scss');
+		} else if (templateName === 'cinematic') {
+			await import('$templates/cinematic/styles.scss');
 		} else {
 			await import('$templates/noir/styles/styles.scss');
 		}
@@ -50,8 +54,23 @@ $effect(() => { void ensurePackStyles($activeTemplate || 'noir'); });</script>
 			{@render children?.()}
 		</div>
 	</main>
+{:else if $activeTemplate === 'paper'}
+	<main
+		class="tpl-pack-paper min-h-screen w-full relative overflow-x-clip transition-colors duration-300 bg-(--tp-canvas) text-(--tp-fg) [font-family:var(--os-font-body)]"
+	>
+		<div class="@container w-full">
+			{@render children?.()}
+		</div>
+	</main>
+{:else if $activeTemplate === 'cinematic'}
+	<main
+		class="tpl-pack-cinematic min-h-screen w-full relative overflow-x-clip transition-colors duration-300 bg-(--tp-canvas) text-(--tp-fg) [font-family:var(--os-font-body)]"
+	>
+		<div class="@container w-full">
+			{@render children?.()}
+		</div>
+	</main>
 {:else}
-	<!-- Fallback (normalized packs should always be noir / studio / atelier). -->
 	<main class="min-h-screen w-full bg-background text-foreground">
 		<div class="@container os-shell-container">
 			{@render children?.()}

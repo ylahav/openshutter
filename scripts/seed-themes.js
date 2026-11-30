@@ -1,5 +1,5 @@
 /**
- * Seed built-in themes (noir, studio, atelier) into MongoDB
+ * Seed built-in themes (noir, studio, atelier, paper, cinematic) into MongoDB
  * 
  * Usage:
  *   Option 1: Run with mongosh
@@ -56,6 +56,9 @@ const BUILT_IN_THEMES = [
     headerConfig: {},
     pageModules: {},
     pageLayout: {},
+    albumLook: 'glass-dark',
+    albumCard: 'bare',
+    photoCard: 'square-tight',
     isPublished: true,
     isBuiltIn: true
   },
@@ -106,6 +109,9 @@ const BUILT_IN_THEMES = [
     headerConfig: {},
     pageModules: {},
     pageLayout: {},
+    albumLook: 'clean-white',
+    albumCard: 'cards',
+    photoCard: 'justified',
     isPublished: true,
     isBuiltIn: true
   },
@@ -156,6 +162,107 @@ const BUILT_IN_THEMES = [
     headerConfig: {},
     pageModules: {},
     pageLayout: {},
+    albumLook: 'paper',
+    albumCard: 'list',
+    photoCard: 'portrait',
+    isPublished: true,
+    isBuiltIn: true
+  },
+  {
+    name: 'Paper',
+    description: 'Light editorial site — warm canvas, serif headings, list-style albums',
+    baseTemplate: 'paper',
+    basePalette: null,
+    customColors: {
+      primary: '#1a1a1a',
+      secondary: '#8a7c6a',
+      accent: '#8a7c6a',
+      background: '#f8f5ef',
+      text: '#1a1a1a',
+      muted: '#6b6557',
+      surfaceCard: '#ffffff',
+      surfaceCardSecondary: '#f3efe6',
+      surfaceCardTertiary: '#e8e1d3',
+      textSubtle: 'rgba(26,26,26,0.4)',
+      borderSubtle: '#d8d0c0',
+      lightBackground: '#f8f5ef',
+      lightText: '#1a1a1a',
+      lightMuted: '#6b6557',
+      lightSurfaceCard: '#ffffff',
+      lightSurfaceCardSecondary: '#f3efe6',
+      lightSurfaceCardTertiary: '#e8e1d3',
+      lightTextSubtle: 'rgba(26,26,26,0.4)',
+      lightBorderSubtle: '#d8d0c0'
+    },
+    customFonts: {
+      heading: 'Cormorant Garamond',
+      body: 'Jost',
+      links: 'Jost',
+      lists: 'Jost',
+      formInputs: 'Jost',
+      formLabels: 'Jost'
+    },
+    customLayout: {
+      maxWidth: '960px',
+      containerPadding: '2rem',
+      gridGap: '1.25rem'
+    },
+    componentVisibility: {},
+    headerConfig: {},
+    pageModules: {},
+    pageLayout: {},
+    albumLook: 'paper',
+    albumCard: 'list',
+    photoCard: 'portrait',
+    isPublished: true,
+    isBuiltIn: true
+  },
+  {
+    name: 'Cinematic',
+    description: 'Dark full-bleed site — cover-first albums and large photo previews',
+    baseTemplate: 'cinematic',
+    basePalette: null,
+    customColors: {
+      primary: '#f5f5f3',
+      secondary: '#a1a1a1',
+      accent: '#f5f5f3',
+      background: '#050505',
+      text: '#f5f5f3',
+      muted: 'rgba(245,245,243,0.38)',
+      surfaceCard: '#111111',
+      surfaceCardSecondary: '#1a1a1a',
+      surfaceCardTertiary: '#222222',
+      textSubtle: 'rgba(245,245,243,0.16)',
+      borderSubtle: 'rgba(255,255,255,0.07)',
+      lightBackground: '#f5f5f3',
+      lightText: '#080808',
+      lightMuted: 'rgba(8,8,8,0.45)',
+      lightSurfaceCard: '#e8e8e5',
+      lightSurfaceCardSecondary: '#ddddd9',
+      lightSurfaceCardTertiary: '#d2d2ce',
+      lightTextSubtle: 'rgba(8,8,8,0.22)',
+      lightBorderSubtle: 'rgba(0,0,0,0.08)'
+    },
+    customFonts: {
+      heading: 'DM Sans',
+      body: 'DM Mono',
+      links: 'DM Mono',
+      lists: 'DM Mono',
+      formInputs: 'DM Mono',
+      formLabels: 'DM Mono'
+    },
+    customLayout: {
+      maxWidth: '1440px',
+      containerPadding: '1.5rem',
+      gridGap: '0.5rem'
+    },
+    componentVisibility: {},
+    headerConfig: {},
+    pageModules: {},
+    pageLayout: {},
+    albumLook: 'cinematic',
+    albumCard: 'overlay',
+    photoCard: 'large-preview',
     isPublished: true,
     isBuiltIn: true
   }

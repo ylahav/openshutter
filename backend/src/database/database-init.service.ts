@@ -288,6 +288,9 @@ const BUILT_IN_THEMES = [
     },
     layoutShellInstances: noirFooterLayoutShellInstances,
     layoutPresets: noirFooterLayoutShellInstances,
+    albumLook: 'glass-dark',
+    albumCard: 'bare',
+    photoCard: 'square-tight',
     isPublished: true,
     isBuiltIn: true,
   },
@@ -334,6 +337,9 @@ const BUILT_IN_THEMES = [
     headerConfig: {},
     pageModules: DEFAULT_PAGE_MODULES,
     pageLayout: DEFAULT_PAGE_LAYOUTS,
+    albumLook: 'clean-white',
+    albumCard: 'cards',
+    photoCard: 'justified',
     isPublished: true,
     isBuiltIn: true,
   },
@@ -380,6 +386,99 @@ const BUILT_IN_THEMES = [
     headerConfig: {},
     pageModules: DEFAULT_PAGE_MODULES,
     pageLayout: DEFAULT_PAGE_LAYOUTS,
+    albumLook: 'paper',
+    albumCard: 'list',
+    photoCard: 'portrait',
+    isPublished: true,
+    isBuiltIn: true,
+  },
+  {
+    name: 'Paper',
+    description: 'Light editorial site — warm canvas, serif headings, list-style albums',
+    baseTemplate: 'paper',
+    basePalette: null,
+    customColors: {
+      primary: '#1a1a1a',
+      secondary: '#8a7c6a',
+      accent: '#8a7c6a',
+      background: '#f8f5ef',
+      text: '#1a1a1a',
+      muted: '#6b6557',
+      surfaceCard: '#ffffff',
+      surfaceCardSecondary: '#f3efe6',
+      surfaceCardTertiary: '#e8e1d3',
+      textSubtle: 'rgba(26,26,26,0.4)',
+      borderSubtle: '#d8d0c0',
+      lightBackground: '#f8f5ef',
+      lightText: '#1a1a1a',
+      lightMuted: '#6b6557',
+      lightSurfaceCard: '#ffffff',
+      lightSurfaceCardSecondary: '#f3efe6',
+      lightSurfaceCardTertiary: '#e8e1d3',
+      lightTextSubtle: 'rgba(26,26,26,0.4)',
+      lightBorderSubtle: '#d8d0c0',
+    },
+    customFonts: {
+      heading: 'Cormorant Garamond',
+      body: 'Jost',
+      links: 'Jost',
+      lists: 'Jost',
+      formInputs: 'Jost',
+      formLabels: 'Jost',
+    },
+    customLayout: { maxWidth: '960px', containerPadding: '2rem', gridGap: '1.25rem' },
+    componentVisibility: {},
+    headerConfig: {},
+    pageModules: DEFAULT_PAGE_MODULES,
+    pageLayout: DEFAULT_PAGE_LAYOUTS,
+    albumLook: 'paper',
+    albumCard: 'list',
+    photoCard: 'portrait',
+    isPublished: true,
+    isBuiltIn: true,
+  },
+  {
+    name: 'Cinematic',
+    description: 'Dark full-bleed site — cover-first albums and large photo previews',
+    baseTemplate: 'cinematic',
+    basePalette: null,
+    customColors: {
+      primary: '#f5f5f3',
+      secondary: '#a1a1a1',
+      accent: '#f5f5f3',
+      background: '#050505',
+      text: '#f5f5f3',
+      muted: 'rgba(245,245,243,0.38)',
+      surfaceCard: '#111111',
+      surfaceCardSecondary: '#1a1a1a',
+      surfaceCardTertiary: '#222222',
+      textSubtle: 'rgba(245,245,243,0.16)',
+      borderSubtle: 'rgba(255,255,255,0.07)',
+      lightBackground: '#f5f5f3',
+      lightText: '#080808',
+      lightMuted: 'rgba(8,8,8,0.45)',
+      lightSurfaceCard: '#e8e8e5',
+      lightSurfaceCardSecondary: '#ddddd9',
+      lightSurfaceCardTertiary: '#d2d2ce',
+      lightTextSubtle: 'rgba(8,8,8,0.22)',
+      lightBorderSubtle: 'rgba(0,0,0,0.08)',
+    },
+    customFonts: {
+      heading: 'DM Sans',
+      body: 'DM Mono',
+      links: 'DM Mono',
+      lists: 'DM Mono',
+      formInputs: 'DM Mono',
+      formLabels: 'DM Mono',
+    },
+    customLayout: { maxWidth: '1440px', containerPadding: '1.5rem', gridGap: '0.5rem' },
+    componentVisibility: {},
+    headerConfig: {},
+    pageModules: DEFAULT_PAGE_MODULES,
+    pageLayout: DEFAULT_PAGE_LAYOUTS,
+    albumLook: 'cinematic',
+    albumCard: 'overlay',
+    photoCard: 'large-preview',
     isPublished: true,
     isBuiltIn: true,
   },
@@ -639,7 +738,7 @@ export class DatabaseInitService implements OnApplicationBootstrap {
     db: import('mongoose').mongo.Db,
     now: Date,
   ): Promise<void> {
-    const VALID = new Set(['noir', 'studio', 'atelier']);
+    const VALID = new Set(['noir', 'studio', 'atelier', 'paper', 'cinematic']);
     const docs = await collection.find({}).toArray();
     for (const doc of docs) {
       const bt = String(doc.baseTemplate ?? '')
@@ -702,12 +801,19 @@ export class DatabaseInitService implements OnApplicationBootstrap {
           // Only these two fields are patched — custom colors, fonts, and other admin changes are preserved.
           const needsLayoutUpdate = isLegacyFlatPageLayout(existing.pageLayout);
           const needsModulesUpdate = isLegacyFlatHeaderModules(existing.pageModules);
-          if (needsLayoutUpdate || needsModulesUpdate) {
+          const needsAlbumLook =
+            typeof existing.albumLook !== 'string' && typeof (theme as { albumLook?: string }).albumLook === 'string';
+          if (needsLayoutUpdate || needsModulesUpdate || needsAlbumLook) {
             const patch: Record<string, unknown> = { updatedAt: now };
             if (needsLayoutUpdate) patch.pageLayout = theme.pageLayout;
             if (needsModulesUpdate) patch.pageModules = theme.pageModules;
+            if (needsAlbumLook) {
+              patch.albumLook = (theme as { albumLook: string }).albumLook;
+              if ((theme as { albumCard?: string }).albumCard) patch.albumCard = (theme as { albumCard: string }).albumCard;
+              if ((theme as { photoCard?: string }).photoCard) patch.photoCard = (theme as { photoCard: string }).photoCard;
+            }
             await collection.updateOne({ _id: existing._id }, { $set: patch });
-            this.logger.log(`  Updated built-in theme "${theme.name}" to per-breakpoint layout/modules format`);
+            this.logger.log(`  Updated built-in theme "${theme.name}" defaults`);
           }
         }
       }

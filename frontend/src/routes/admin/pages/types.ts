@@ -9,9 +9,9 @@ export interface Page {
 	pageRole?: 'home' | 'gallery' | 'login' | 'search' | 'blog' | 'album' | 'blog-category' | 'blog-article';
 	parentPageId?: string | null;
 	routeParams?: string[];
-	/** Optional per-page template pack override (`noir` | `studio` | `atelier`). */
+	/** Optional per-page template pack override (`noir` | `studio` | `atelier` | `paper` | `cinematic`). */
 	frontendTemplate?: string;
-	/** Optional multi-pack assignment (`noir` | `studio` | `atelier`). Empty = default fallback. */
+	/** Optional multi-pack assignment (`noir` | `studio` | `atelier` | `paper` | `cinematic`). Empty = default fallback. */
 	frontendTemplates?: string[];
 	leadingImage?: string;
 	introText?: MultiLangHTML | string;

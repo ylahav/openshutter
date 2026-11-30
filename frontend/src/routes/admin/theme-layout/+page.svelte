@@ -12,6 +12,7 @@
 	import { t } from '$stores/i18n';
 	import { TEMPLATE_PACK_IDS } from '$lib/template-packs/ids';
 	import { packClassPrefixFor } from '$lib/template/packs/class-prefix';
+	import AlbumLookPicker from '$lib/admin/AlbumLookPicker.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -50,8 +51,11 @@
 	let localPageAliasPrefixes: Record<string, string> = $state({
 		noir: 'n',
 		studio: 's',
-		atelier: 'a'
+		atelier: 'a',
+		paper: 'p',
+		cinematic: 'c'
 	});
+	let localAlbumLook = $state('');
 
 	const PREFIX_SAVE = /^[a-z0-9]{1,12}$/;
 
@@ -137,6 +141,7 @@ const componentDescriptions = $derived({
 			config.template?.frontendTemplate || config.template?.activeTemplate || 'noir';
 		templatesList = templates;
 		localPageAliasPrefixes = mergeDisplayPrefixes(config.template?.pageAliasPrefixes, templates);
+		localAlbumLook = typeof config.template?.albumLook === 'string' ? config.template.albumLook : '';
 		const base = templates.find((t) => t.templateName === activeTemplate);
 		const defaults = defaultsFromTemplateVisibility(base?.visibility);
 		localVisibility = mergeVisibility(defaults, config.template?.componentVisibility);
@@ -177,8 +182,9 @@ $effect(() => { if (data.siteConfig && data.siteConfig !== hydratedSiteConfig) {
 			frontendTemplate: fe,
 			activeTemplate: ac,
 			componentVisibility: visibility,
-			pageAliasPrefixes: normalizedPageAliasPrefixesForSave(prefixSource)
-	};
+			pageAliasPrefixes: normalizedPageAliasPrefixesForSave(prefixSource),
+			albumLook: localAlbumLook || ''
+		};
 	}
 
 	async function handleSave() {
@@ -316,6 +322,14 @@ $effect(() => { if (data.siteConfig && data.siteConfig !== hydratedSiteConfig) {
 						<p class="text-(--color-primary-800) text-sm mt-1">
 							{$t('admin.templateConfigCurrentDescription')}
 						</p>
+					</div>
+
+					<div class="mb-8">
+						<h3 class="text-lg font-semibold text-(--color-surface-950-50) mb-2">Default album look</h3>
+						<p class="text-sm text-(--color-surface-600-400) mb-3">
+							Used when an album does not set its own look. Packs still supply a fallback if this is inherit.
+						</p>
+						<AlbumLookPicker value={localAlbumLook} onchange={(next) => (localAlbumLook = next)} />
 					</div>
 
 					<!-- Component Visibility Settings -->

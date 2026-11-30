@@ -8,7 +8,7 @@ import { validateTemplatePagesLayer } from '../template/validate-pages-layer'
 export class SiteConfigService {
   private readonly logger = new Logger(SiteConfigService.name)
   /** Must stay aligned with frontend `TEMPLATE_PACK_IDS` / themes `baseTemplate`. */
-  private static readonly BUILTIN_TEMPLATE_IDS = new Set(['noir', 'studio', 'atelier'])
+  private static readonly BUILTIN_TEMPLATE_IDS = new Set(['noir', 'studio', 'atelier', 'paper', 'cinematic'])
 
   /** Normalize to a valid built-in id, falling back to configured default. */
   private normalizeFrontendTemplateId(raw: string | undefined): string {
@@ -214,6 +214,9 @@ export class SiteConfigService {
         'headerRowTemplatesByPack',
         'footerRowTemplates',
         'footerRowTemplatesByPack',
+        'albumLook',
+        'albumCard',
+        'photoCard',
       ] as const
       for (const k of replaceWhole) {
         if (Object.prototype.hasOwnProperty.call(t, k)) {
@@ -267,6 +270,9 @@ export class SiteConfigService {
       if (t.frontendTemplate !== undefined) mergedConfig.template.frontendTemplate = t.frontendTemplate
       if (t.activeTemplate !== undefined) mergedConfig.template.activeTemplate = t.activeTemplate
       if (t.activeThemeId !== undefined) mergedConfig.template.activeThemeId = t.activeThemeId
+      if (Object.prototype.hasOwnProperty.call(t, 'albumLook')) mergedConfig.template.albumLook = t.albumLook
+      if (Object.prototype.hasOwnProperty.call(t, 'albumCard')) mergedConfig.template.albumCard = t.albumCard
+      if (Object.prototype.hasOwnProperty.call(t, 'photoCard')) mergedConfig.template.photoCard = t.photoCard
     }
     // Don't overwrite mail password with masked value; keep existing if update sent "****" or empty
     if (mergePayload.mail?.password === '****' || mergePayload.mail?.password === '') {

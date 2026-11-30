@@ -69,7 +69,7 @@ export class PagesController {
       for (const raw of frontendTemplates) {
         const p = normalizeVisitorPack(raw);
         if (!p) {
-          throw new BadRequestException('Invalid frontendTemplates value (use noir, studio, atelier)');
+          throw new BadRequestException('Invalid frontendTemplates value (use noir, studio, atelier, paper, cinematic)');
         }
         if (!seen.has(p)) {
           normalized.push(p);
@@ -82,7 +82,7 @@ export class PagesController {
     if (!legacyRaw) return normalized;
     const p = normalizeVisitorPack(legacyRaw);
     if (!p) {
-      throw new BadRequestException('Invalid frontendTemplate (use noir, studio, atelier, or empty for default)');
+      throw new BadRequestException('Invalid frontendTemplate (use noir, studio, atelier, paper, cinematic, or empty for default)');
     }
     return [p];
   }

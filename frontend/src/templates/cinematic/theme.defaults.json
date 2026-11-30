@@ -1,0 +1,64 @@
+{
+	"displayName": "Cinematic",
+	"pageAliasPrefix": "c",
+	"albumLook": "cinematic",
+	"albumCard": "overlay",
+	"photoCard": "large-preview",
+	"packTokens": {
+		"layout": {
+			"maxWidth": "1440px",
+			"padX": "24px",
+			"gap": "8px",
+			"gapGrid": "8px"
+		},
+		"radii": {
+			"default": "0",
+			"lg": "0",
+			"sm": "0"
+		},
+		"header": { "height": "auto" },
+		"hero": { "height": "85vh" },
+		"card": {
+			"shadow": "0 12px 40px rgba(0,0,0,0.35)",
+			"shadowHover": "0 18px 48px rgba(0,0,0,0.45)",
+			"radius": "0"
+		},
+		"grid": {
+			"albumAspect": "16/10",
+			"photoAspect": "16/10"
+		},
+		"motion": {
+			"animDuration": "0.7s",
+			"transition": "0.3s"
+		}
+	},
+	"colors": {
+		"primary": "#f5f5f3",
+		"secondary": "#a1a1a1",
+		"accent": "#f5f5f3",
+		"background": "#050505",
+		"text": "#f5f5f3",
+		"muted": "rgba(245,245,243,0.38)",
+		"surfaceCard": "#111111",
+		"surfaceCardSecondary": "#1a1a1a",
+		"surfaceCardTertiary": "#222222",
+		"textSubtle": "rgba(245,245,243,0.16)",
+		"borderSubtle": "rgba(255,255,255,0.07)",
+		"lightBackground": "#f5f5f3",
+		"lightText": "#080808",
+		"lightMuted": "rgba(8,8,8,0.45)",
+		"lightSurfaceCard": "#e8e8e5",
+		"lightSurfaceCardSecondary": "#ddddd9",
+		"lightSurfaceCardTertiary": "#d2d2ce",
+		"lightTextSubtle": "rgba(8,8,8,0.22)",
+		"lightBorderSubtle": "rgba(0,0,0,0.08)"
+	},
+	"fonts": {
+		"heading": "DM Sans",
+		"body": "DM Mono",
+		"links": "DM Mono",
+		"lists": "DM Mono",
+		"formInputs": "DM Mono",
+		"formLabels": "DM Mono"
+	}
+}

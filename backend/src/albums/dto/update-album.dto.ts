@@ -1,4 +1,5 @@
-import { IsString, IsOptional, IsBoolean, IsArray, IsNumber } from 'class-validator';
+import { IsString, IsOptional, IsBoolean, IsArray, IsNumber, IsIn } from 'class-validator';
+import { ALBUM_LOOK_IDS } from '../../common/utils/album-looks';
 import { MultiLangText } from '../../types/multi-lang';
 
 /**
@@ -56,4 +57,9 @@ export class UpdateAlbumDto {
 
 	@IsOptional()
 	metadata?: Record<string, unknown>;
+
+	/** Per-album presentation look. Empty string clears the override (inherit theme/pack). */
+	@IsOptional()
+	@IsIn(['', ...ALBUM_LOOK_IDS])
+	lookId?: string | null;
 }

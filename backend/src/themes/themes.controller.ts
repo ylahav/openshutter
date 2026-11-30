@@ -173,6 +173,78 @@ const BASE_TEMPLATES: Record<string, { colors: Record<string, string>; fonts: Re
     },
     layout: { maxWidth: '960px', containerPadding: '2rem', gridGap: '1rem' },
   },
+  paper: {
+    colors: {
+      primary: '#1a1a1a',
+      secondary: '#8a7c6a',
+      accent: '#8a7c6a',
+      background: '#f8f5ef',
+      text: '#1a1a1a',
+      muted: '#6b6557',
+      surfaceCard: '#ffffff',
+      surfaceCardSecondary: '#f3efe6',
+      surfaceCardTertiary: '#e8e1d3',
+      textSubtle: 'rgba(26,26,26,0.4)',
+      borderSubtle: '#d8d0c0',
+      lightBackground: '#f8f5ef',
+      lightText: '#1a1a1a',
+      lightMuted: '#6b6557',
+      lightSurfaceCard: '#ffffff',
+      lightSurfaceCardSecondary: '#f3efe6',
+      lightSurfaceCardTertiary: '#e8e1d3',
+      lightTextSubtle: 'rgba(26,26,26,0.4)',
+      lightBorderSubtle: '#d8d0c0',
+    },
+    fonts: {
+      heading: font('Cormorant Garamond', '1.35rem', '400'),
+      body: font('Jost', '1rem', '400'),
+      links: font('Jost'),
+      lists: font('Jost'),
+      formInputs: font('Jost'),
+      formLabels: font('Jost'),
+    },
+    layout: { maxWidth: '960px', containerPadding: '2rem', gridGap: '1.25rem' },
+  },
+  cinematic: {
+    colors: {
+      primary: '#f5f5f3',
+      secondary: '#a1a1a1',
+      accent: '#f5f5f3',
+      background: '#050505',
+      text: '#f5f5f3',
+      muted: 'rgba(245,245,243,0.38)',
+      surfaceCard: '#111111',
+      surfaceCardSecondary: '#1a1a1a',
+      surfaceCardTertiary: '#222222',
+      textSubtle: 'rgba(245,245,243,0.16)',
+      borderSubtle: 'rgba(255,255,255,0.07)',
+      lightBackground: '#f5f5f3',
+      lightText: '#080808',
+      lightMuted: 'rgba(8,8,8,0.45)',
+      lightSurfaceCard: '#e8e8e5',
+      lightSurfaceCardSecondary: '#ddddd9',
+      lightSurfaceCardTertiary: '#d2d2ce',
+      lightTextSubtle: 'rgba(8,8,8,0.22)',
+      lightBorderSubtle: 'rgba(0,0,0,0.08)',
+    },
+    fonts: {
+      heading: font('DM Sans', '1.25rem', '200'),
+      body: font('DM Mono', '1rem', '400'),
+      links: font('DM Mono'),
+      lists: font('DM Mono'),
+      formInputs: font('DM Mono'),
+      formLabels: font('DM Mono'),
+    },
+    layout: { maxWidth: '1440px', containerPadding: '1.5rem', gridGap: '0.5rem' },
+  },
+};
+
+const PACK_DEFAULT_ALBUM_LOOK: Record<string, { albumLook: string; albumCard: string; photoCard: string }> = {
+  noir: { albumLook: 'glass-dark', albumCard: 'bare', photoCard: 'square-tight' },
+  studio: { albumLook: 'clean-white', albumCard: 'cards', photoCard: 'justified' },
+  atelier: { albumLook: 'paper', albumCard: 'list', photoCard: 'portrait' },
+  paper: { albumLook: 'paper', albumCard: 'list', photoCard: 'portrait' },
+  cinematic: { albumLook: 'cinematic', albumCard: 'overlay', photoCard: 'large-preview' },
 };
 
 @Controller('admin/themes')
@@ -200,7 +272,7 @@ export class ThemesController {
   async findAll() {
     try {
       const collection = this.getCollection();
-      const validPacks = ['noir', 'studio', 'atelier'];
+      const validPacks = ['noir', 'studio', 'atelier', 'paper', 'cinematic'];
       const themes = await collection.find({ baseTemplate: { $in: validPacks } }).sort({ createdAt: -1 }).toArray();
       return themes.map((t) => this.serialize(t));
     } catch (error) {
@@ -235,7 +307,7 @@ export class ThemesController {
     try {
       const name = typeof body?.name === 'string' ? body.name.trim() : '';
       const baseTemplate = typeof body?.baseTemplate === 'string'
-        ? (['noir', 'studio', 'atelier'].includes(body.baseTemplate) ? body.baseTemplate : 'noir')
+        ? (['noir', 'studio', 'atelier', 'paper', 'cinematic'].includes(body.baseTemplate) ? body.baseTemplate : 'noir')
         : 'noir';
       const basePalette = typeof body?.basePalette === 'string' && PALETTE_PRESETS[body.basePalette]
         ? body.basePalette
@@ -489,6 +561,7 @@ export class ThemesController {
         isPublished: true,
         createdAt: new Date(),
         updatedAt: new Date(),
+        ...(PACK_DEFAULT_ALBUM_LOOK[baseTemplate] ?? PACK_DEFAULT_ALBUM_LOOK.noir),
       };
 
       const result = await collection.insertOne(theme);
@@ -529,6 +602,9 @@ export class ThemesController {
       if (dto.layoutPresets !== undefined) updateData.layoutPresets = dto.layoutPresets;
       // pageModulesByBreakpoint is deprecated: persist only pageModules.
       if (dto.isPublished !== undefined) updateData.isPublished = dto.isPublished;
+      if (dto.albumLook !== undefined) updateData.albumLook = dto.albumLook;
+      if (dto.albumCard !== undefined) updateData.albumCard = dto.albumCard;
+      if (dto.photoCard !== undefined) updateData.photoCard = dto.photoCard;
 
       // Server-side safety: reject invalid grids/overlaps before persisting.
       // Validate against the *final* theme document (existing + updates).

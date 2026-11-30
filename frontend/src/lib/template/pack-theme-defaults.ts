@@ -1,6 +1,8 @@
 import noirThemeDefaults from '$templates/noir/theme.defaults.json';
 import studioThemeDefaults from '$templates/studio/theme.defaults.json';
 import atelierThemeDefaults from '$templates/atelier/theme.defaults.json';
+import paperThemeDefaults from '$templates/paper/theme.defaults.json';
+import cinematicThemeDefaults from '$templates/cinematic/theme.defaults.json';
 import type { TemplatePackId } from '$lib/template/packs/ids';
 
 const BY_PACK: Record<TemplatePackId, { colors: Record<string, string>; fonts: Record<string, string> }> =
@@ -16,6 +18,14 @@ const BY_PACK: Record<TemplatePackId, { colors: Record<string, string>; fonts: R
 		atelier: {
 			colors: atelierThemeDefaults.colors as Record<string, string>,
 			fonts: atelierThemeDefaults.fonts as Record<string, string>
+		},
+		paper: {
+			colors: paperThemeDefaults.colors as Record<string, string>,
+			fonts: paperThemeDefaults.fonts as Record<string, string>
+		},
+		cinematic: {
+			colors: cinematicThemeDefaults.colors as Record<string, string>,
+			fonts: cinematicThemeDefaults.fonts as Record<string, string>
 		}
 	};
 

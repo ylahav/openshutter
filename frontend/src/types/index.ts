@@ -111,6 +111,8 @@ export interface Album {
   level: number // Hierarchy level (0 = root, 1 = first level, etc.)
   order: number // Order within parent
   coverPhotoId?: string
+  /** Per-album presentation look. Empty/null inherits theme then pack default. */
+  lookId?: string | null
   photoCount: number
   firstPhotoDate?: Date // Date of the earliest photo in the album
   lastPhotoDate?: Date // Date of the latest photo in the album

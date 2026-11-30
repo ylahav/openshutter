@@ -28,6 +28,8 @@ export interface Album {
   level: number
   order: number
   coverPhotoId?: string
+  /** Optional visitor presentation look (overrides theme/pack default). */
+  lookId?: string | null
   photoCount: number
   videoCount?: number
   firstPhotoDate?: Date
@@ -115,6 +117,11 @@ export const AlbumSchema = new Schema<IAlbum>({
     type: Schema.Types.ObjectId,
     ref: 'Photo',
     default: null
+  },
+  lookId: {
+    type: String,
+    default: null,
+    trim: true
   },
   photoCount: {
     type: Number,

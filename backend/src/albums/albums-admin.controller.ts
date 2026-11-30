@@ -13,6 +13,7 @@ type MongoDb = NonNullable<typeof mongoose.connection.db>;
 import { CreateAlbumDto } from './dto/create-album.dto';
 import { UpdateAlbumDto } from './dto/update-album.dto';
 import { ReorderAlbumsDto } from './dto/reorder-albums.dto';
+import { normalizeAlbumLookId } from '../common/utils/album-looks';
 
 function toIdString(value: unknown): string | null {
 	if (value == null) return null;
@@ -865,6 +866,16 @@ export class AlbumsAdminController {
 			}
 			if (updateData.showExifData !== undefined) {
 				update.showExifData = updateData.showExifData;
+			}
+			if (updateData.lookId !== undefined) {
+				const raw = String(updateData.lookId ?? '').trim().toLowerCase();
+				if (!raw || raw === 'auto' || raw === 'inherit') {
+					update.lookId = null;
+				} else {
+					const look = normalizeAlbumLookId(raw);
+					if (!look) throw new BadRequestException('Invalid lookId');
+					update.lookId = look;
+				}
 			}
 
 			// Update order

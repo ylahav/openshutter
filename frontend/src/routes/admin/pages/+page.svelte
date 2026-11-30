@@ -345,7 +345,7 @@
 		parentPageId: '',
 		routeParamsCsv: '',
 		leadingImage: '',
-		frontendTemplate: '' as '' | 'noir' | 'studio' | 'atelier',
+		frontendTemplate: '' as '' | 'noir' | 'studio' | 'atelier' | 'paper' | 'cinematic',
 		frontendTemplates: [] as string[],
 		category: 'site' as 'system' | 'site',
 		isPublished: false,

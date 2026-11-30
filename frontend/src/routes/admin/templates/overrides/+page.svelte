@@ -68,6 +68,8 @@
 	} from '$lib/template/theme/template-palette';
 	import atelierThemePack from '$templates/atelier/theme.defaults.json';
 	import noirThemePack from '$templates/noir/theme.defaults.json';
+	import paperThemePack from '$templates/paper/theme.defaults.json';
+	import cinematicThemePack from '$templates/cinematic/theme.defaults.json';
 	import {
 		legacySocialObjectToLinksJson,
 		parseLinksJson
@@ -175,7 +177,9 @@
 	};
 	const THEME_PACK_EDITORS: Record<string, ThemePackEditorConfig> = {
 		atelier: atelierThemePack as ThemePackEditorConfig,
-		noir: noirThemePack as ThemePackEditorConfig
+		noir: noirThemePack as ThemePackEditorConfig,
+		paper: paperThemePack as ThemePackEditorConfig,
+		cinematic: cinematicThemePack as ThemePackEditorConfig
 	};
 	$: currentThemePack = activeTemplate?.templateName
 		? THEME_PACK_EDITORS[activeTemplate.templateName]
@@ -4577,7 +4581,11 @@ let draggedAlbumHeaderField: string | null = null;
 						{#if previewTokens}
 							<ThemeBuilderPreview
 								tokens={previewTokens}
-								templateName={activeTemplate?.templateName === 'noir' || activeTemplate?.templateName === 'studio' || activeTemplate?.templateName === 'atelier'
+								templateName={activeTemplate?.templateName === 'noir' ||
+								activeTemplate?.templateName === 'studio' ||
+								activeTemplate?.templateName === 'atelier' ||
+								activeTemplate?.templateName === 'paper' ||
+								activeTemplate?.templateName === 'cinematic'
 									? activeTemplate.templateName
 									: 'atelier'}
 								pageType={previewPageType}

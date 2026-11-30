@@ -27,7 +27,7 @@ const activeTemplateId = $derived.by(() => {
 });
 
 /**
- * Resolved visitor pack id (`noir` | `studio` | `atelier`).
+ * Resolved visitor pack id (`noir` | `studio` | `atelier` | `paper` | `cinematic`).
  * Implemented with Svelte 5 runes + `toStore` so routes still use `$activeTemplate` while sources stay stores (`page`, `siteConfigData`).
  */
 export const activeTemplate: Readable<TemplatePackId> = toStore(() => activeTemplateId);

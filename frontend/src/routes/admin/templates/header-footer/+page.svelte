@@ -23,14 +23,14 @@
 	const { data }: { data: PageData } = $props();
 
 	type ChromeSlot = 'header' | 'footer';
-	type PackId = 'noir' | 'studio' | 'atelier';
+	type PackId = 'noir' | 'studio' | 'atelier' | 'paper' | 'cinematic';
 	type TabId = 'default' | PackId;
 	type ByPackMap = Partial<Record<PackId, PageModuleData[]>>;
 	type StickyByPackMap = Partial<Record<PackId, boolean>>;
 	type RowTemplatesMap = Record<string, string>;
 	type RowTemplatesByPackMap = Partial<Record<PackId, RowTemplatesMap>>;
 
-	const PACK_IDS: PackId[] = ['atelier', 'studio', 'noir'];
+	const PACK_IDS: PackId[] = ['atelier', 'studio', 'noir', 'paper', 'cinematic'];
 	const TAB_IDS: TabId[] = ['default', ...PACK_IDS];
 
 	function normalizeTab(value: string | null | undefined): TabId {

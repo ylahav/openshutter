@@ -9,13 +9,15 @@ import {
 
 describe('template pack registry', () => {
 	it('exports built-in pack ids', () => {
-		expect(TEMPLATE_PACK_IDS).toEqual(['noir', 'studio', 'atelier']);
+		expect(TEMPLATE_PACK_IDS).toEqual(['noir', 'studio', 'atelier', 'paper', 'cinematic']);
 	});
 
 	it('isKnownTemplatePack recognizes built-ins and legacy ids', () => {
 		expect(isKnownTemplatePack('noir')).toBe(true);
 		expect(isKnownTemplatePack('studio')).toBe(true);
 		expect(isKnownTemplatePack('atelier')).toBe(true);
+		expect(isKnownTemplatePack('paper')).toBe(true);
+		expect(isKnownTemplatePack('cinematic')).toBe(true);
 		expect(isKnownTemplatePack('simple')).toBe(true);
 		expect(isKnownTemplatePack('modern')).toBe(true);
 		expect(isKnownTemplatePack('elegant')).toBe(true);
@@ -34,6 +36,8 @@ describe('template pack registry', () => {
 		expect(normalizeTemplatePackId('noir')).toBe('noir');
 		expect(normalizeTemplatePackId('studio')).toBe('studio');
 		expect(normalizeTemplatePackId('atelier')).toBe('atelier');
+		expect(normalizeTemplatePackId('paper')).toBe('paper');
+		expect(normalizeTemplatePackId('cinematic')).toBe('cinematic');
 	});
 
 	it(

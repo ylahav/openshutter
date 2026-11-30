@@ -1,0 +1,26 @@
+.tpl-pack-paper {
+	--os-pack-paper-gap: 1.25rem;
+	background: var(--tp-canvas);
+	color: var(--tp-fg);
+
+	.pb-albumGallery {
+		background: transparent;
+		padding-block: 2rem;
+	}
+
+	.pb-albumCover--split {
+		background: var(--tp-surface-1);
+	}
+
+	.pb-albumCover__title {
+		font-weight: 400;
+		letter-spacing: 0.04em;
+	}
+
+	.pb-albumScenes__chip {
+		border-radius: 0.15rem;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		font-size: 0.7rem;
+	}
+}

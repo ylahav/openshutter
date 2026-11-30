@@ -51,7 +51,10 @@ export async function applyThemeById(themeId: string): Promise<ApplyThemeResult>
 				layoutShellInstances:
 					theme.layoutShellInstances && typeof theme.layoutShellInstances === 'object'
 						? theme.layoutShellInstances
-						: (theme.layoutPresets && typeof theme.layoutPresets === 'object' ? theme.layoutPresets : {})
+						: (theme.layoutPresets && typeof theme.layoutPresets === 'object' ? theme.layoutPresets : {}),
+				albumLook: theme.albumLook || undefined,
+				albumCard: theme.albumCard || undefined,
+				photoCard: theme.photoCard || undefined
 			}
 		})
 	});
@@ -68,7 +71,7 @@ export async function applyThemeById(themeId: string): Promise<ApplyThemeResult>
 	return { ok: true, themeName: theme.name || theme.baseTemplate || 'Theme' };
 }
 
-const BUILTIN_PACK_IDS = new Set(['noir', 'studio', 'atelier']);
+const BUILTIN_PACK_IDS = new Set(['noir', 'studio', 'atelier', 'paper', 'cinematic']);
 
 /**
  * Used by the header template selector (`ui/template-selector`): same behavior as "Set as default" — load the **built-in**

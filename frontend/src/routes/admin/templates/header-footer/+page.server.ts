@@ -2,7 +2,7 @@ import type { PageServerLoad } from './$types';
 import { backendGet, parseBackendResponse } from '$lib/utils/backend-api';
 import type { PageModuleData } from '$lib/types/page-builder';
 
-type PackId = 'noir' | 'studio' | 'atelier';
+type PackId = 'noir' | 'studio' | 'atelier' | 'paper' | 'cinematic';
 type ByPackMap = Partial<Record<PackId, PageModuleData[]>>;
 type StickyByPackMap = Partial<Record<PackId, boolean>>;
 type RowTemplatesMap = Record<string, string>;
@@ -23,7 +23,7 @@ type SiteConfigPayload = {
 	};
 };
 
-const PACK_IDS: PackId[] = ['noir', 'studio', 'atelier'];
+const PACK_IDS: PackId[] = ['noir', 'studio', 'atelier', 'paper', 'cinematic'];
 
 function sanitizeByPack(raw: unknown): ByPackMap {
 	if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};

@@ -1,0 +1,65 @@
+{
+	"displayName": "Paper",
+	"pageAliasPrefix": "p",
+	"albumLook": "paper",
+	"albumCard": "list",
+	"photoCard": "portrait",
+	"googleFontsImport": "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;1,300;1,400&family=Jost:wght@300;400;500&display=swap",
+	"packTokens": {
+		"layout": {
+			"maxWidth": "960px",
+			"padX": "32px",
+			"gap": "20px",
+			"gapGrid": "12px"
+		},
+		"radii": {
+			"default": "2px",
+			"lg": "2px",
+			"sm": "2px"
+		},
+		"header": { "height": "auto" },
+		"hero": { "height": "52vh" },
+		"card": {
+			"shadow": "rgba(26,26,26,0.06)",
+			"shadowHover": "rgba(26,26,26,0.12)",
+			"radius": "2px"
+		},
+		"grid": {
+			"albumAspect": "3/4",
+			"photoAspect": "3/4"
+		},
+		"motion": {
+			"animDuration": "0.9s",
+			"transition": "0.4s"
+		}
+	},
+	"colors": {
+		"primary": "#1a1a1a",
+		"secondary": "#8a7c6a",
+		"accent": "#8a7c6a",
+		"background": "#f8f5ef",
+		"text": "#1a1a1a",
+		"muted": "#6b6557",
+		"surfaceCard": "#ffffff",
+		"surfaceCardSecondary": "#f3efe6",
+		"surfaceCardTertiary": "#e8e1d3",
+		"textSubtle": "rgba(26,26,26,0.4)",
+		"borderSubtle": "#d8d0c0",
+		"lightBackground": "#f8f5ef",
+		"lightText": "#1a1a1a",
+		"lightMuted": "#6b6557",
+		"lightSurfaceCard": "#ffffff",
+		"lightSurfaceCardSecondary": "#f3efe6",
+		"lightSurfaceCardTertiary": "#e8e1d3",
+		"lightTextSubtle": "rgba(26,26,26,0.4)",
+		"lightBorderSubtle": "#d8d0c0"
+	},
+	"fonts": {
+		"heading": "Cormorant Garamond",
+		"body": "Jost",
+		"links": "Jost",
+		"lists": "Jost",
+		"formInputs": "Jost",
+		"formLabels": "Jost"
+	}
+}

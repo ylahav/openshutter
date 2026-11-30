@@ -25,7 +25,7 @@
 	} = $props();
 
 	const lang = $derived($currentLanguage);
-	const PACK_SORT: Record<string, number> = { atelier: 0, noir: 1, studio: 2 };
+	const PACK_SORT: Record<string, number> = { atelier: 0, noir: 1, studio: 2, paper: 3, cinematic: 4 };
 
 	const PAGE_ROLE_LABELS: Record<string, string> = {
 		home: 'Home',
@@ -41,7 +41,9 @@
 	const PACK_PRETTY: Record<string, string> = {
 		noir: 'Noir',
 		studio: 'Studio',
-		atelier: 'Atelier'
+		atelier: 'Atelier',
+		paper: 'Paper',
+		cinematic: 'Cinematic'
 	};
 
 	/** Pick best title from multi-lang: if only one locale is filled, use it; if several, prefer current language then others. */

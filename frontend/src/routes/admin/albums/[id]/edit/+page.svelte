@@ -15,6 +15,7 @@
 	import { adminToast } from '$lib/admin/adminToast';
 	import { adminBtnPrimarySm, adminBtnSecondary, adminRingPrimary } from '$lib/admin/admin-cerberus';
 	import type { PageData } from './$types';
+	import AlbumLookPicker from '$lib/admin/AlbumLookPicker.svelte';
 
 	let { data }: { data: PageData } = $props();
 
@@ -33,6 +34,7 @@
 		level: number;
 		parentPath?: string;
 		coverPhotoId?: string;
+		lookId?: string | null;
 		createdAt: string | Date;
 		updatedAt: string | Date;
 		createdBy?: string;
@@ -86,6 +88,7 @@
 		location: null as string | null,
 		allowedUsers: [] as string[],
 		allowedGroups: [] as string[],
+		lookId: '' as string,
 	});
 
 	let groups: Group[] = $state([]);
@@ -169,6 +172,7 @@
 				: null;
 		formData.allowedUsers = albumData.allowedUsers?.map((id: string) => String(id)) || [];
 		formData.allowedGroups = albumData.allowedGroups?.map((a: string) => String(a)) || [];
+		formData.lookId = typeof albumData.lookId === 'string' ? albumData.lookId : '';
 	}
 
 	if (untrack(() => album)) {
@@ -221,7 +225,8 @@
 				location: formData.location,
 				allowedUsers: formData.allowedUsers,
 				allowedGroups: formData.allowedGroups,
-	};
+				lookId: formData.lookId || '',
+			};
 			const response = await fetch(`/api/admin/albums/${albumId}`, {
 				method: 'PUT',
 				headers: {
@@ -599,6 +604,14 @@
 						>
 							{album.coverPhotoId ? 'Change leading photo' : 'Select leading photo'}
 						</button>
+					</div>
+
+					<div class="border border-surface-200-800 rounded-lg p-4 bg-(--color-surface-50-950)/50">
+						<h3 class="text-sm font-medium text-(--color-surface-800-200) mb-2">Album look</h3>
+						<p class="text-xs text-(--color-surface-600-400) mb-3">
+							Cover, grid, and chrome for this gallery. Inherit uses the theme or pack default.
+						</p>
+						<AlbumLookPicker value={formData.lookId} onchange={(next) => (formData.lookId = next)} />
 					</div>
 
 					<!-- Status Toggles -->

@@ -1,5 +1,5 @@
 /** Built-in pack ids (must match registry keys and backend allowlists). */
-export const TEMPLATE_PACK_IDS = ['noir', 'studio', 'atelier'] as const;
+export const TEMPLATE_PACK_IDS = ['noir', 'studio', 'atelier', 'paper', 'cinematic'] as const;
 
 export type TemplatePackId = (typeof TEMPLATE_PACK_IDS)[number];
 

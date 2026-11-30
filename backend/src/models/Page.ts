@@ -24,9 +24,9 @@ export interface IPage extends Document {
   parentPageId?: Types.ObjectId | null;
   /** Optional route parameter names for dynamic path resolution. */
   routeParams?: string[];
-  /** Optional: per-page template pack override (`noir` | `studio` | `atelier`). */
+  /** Optional: per-page template pack override (`noir` | `studio` | `atelier` | `paper` | `cinematic`). */
   frontendTemplate?: string;
-  /** Optional multi-pack assignment (`noir` | `studio` | `atelier`). Empty = default variant. */
+  /** Optional multi-pack assignment (`noir` | `studio` | `atelier` | `paper` | `cinematic`). Empty = default variant. */
   frontendTemplates?: string[];
   leadingImage?: string;
   introText?: MultiLangHTML;

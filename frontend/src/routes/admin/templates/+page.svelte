@@ -84,6 +84,12 @@
 		},
 		atelier: {
 			label: 'Warm editorial'
+		},
+		paper: {
+			label: 'Light editorial'
+		},
+		cinematic: {
+			label: 'Full-bleed dark'
 		}
 	};
 
