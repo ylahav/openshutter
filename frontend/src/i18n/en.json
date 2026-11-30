@@ -1698,7 +1698,7 @@
       "collabServiceComments": "Comments",
       "collabServiceTasks": "Tasks",
       "collabServiceActivity": "Activity feed",
-      "collaborationModeratorNote": "Album owners and admins always see all collaboration sections on albums they can access, so they can moderate even when a column is off for normal users.",
+      "collaborationModeratorNote": "When a service is enabled, album owners and admins still see it on albums they can access, even if Visitors or Signed-in is off. Uncheck Enabled to hide it for everyone, including you.",
       "tagSearchFeedbackBoostSectionTitle": "Tag search (feedback boost)",
       "tagSearchFeedbackBoostSectionHelp": "When enabled, photo search with tag filters uses apply/dismiss signals from tag feedback to slightly adjust relevance (off by default; needs feedback data).",
       "tagSearchFeedbackBoostEnable": "Boost tag search ranking using feedback",

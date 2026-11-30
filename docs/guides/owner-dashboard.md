@@ -310,7 +310,7 @@ All UI text uses translation keys from `src/i18n/en.json`:
 
 ### Implemented (Owner Management)
 - **Photo upload and management**: Owners can upload photos to their albums, edit photos at `/admin/photos/[id]/edit` (metadata, thumbnails, EXIF), and delete photos from the album detail page. Backend enforces ownership via AdminOrOwnerGuard and album.createdBy checks.
-- **Album collaboration**: Public albums show Activity / Tasks / Comments under the photos. Configure **Admin → Site configuration → Sharing**. Owners and admins always see the panel for moderation. Guide: [ALBUM_COLLABORATION.md](./ALBUM_COLLABORATION.md).
+- **Album collaboration**: Public albums show Activity / Tasks / Comments under the photos. Turn each service off with **Enabled** under **Admin → Site configuration → Sharing**. Guide: [ALBUM_COLLABORATION.md](./ALBUM_COLLABORATION.md).
 
 ### Potential Improvements
 - Drag-and-drop album reordering

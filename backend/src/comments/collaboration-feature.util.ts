@@ -18,7 +18,7 @@ export type ResolvedCollaborationVisibility = {
 
 /**
  * Resolves per-service collaboration: master `enabled` plus audience flags.
- * - Per service: `enabled: false` turns the service off for everyone except album moderators (handled in UI/API layer).
+ * - Per service: `enabled: false` turns the service off for everyone, including album moderators.
  * - When enabled, `public` / `authenticated` control visitors vs signed-in visibility (default on if unset).
  * - If `features.collaboration` has any service key set, granular mode applies; omitted services default to all on.
  * - Else if `features.enableComments === false` (legacy) with no granular object, everything is off.

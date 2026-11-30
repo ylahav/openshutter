@@ -10,13 +10,13 @@ Comments, tasks, and activity default **on**. If `features.collaboration` is mis
 
 | Column | Meaning |
 |--------|---------|
-| **Enabled** | Service exists site-wide. Off = hidden for ordinary visitors and signed-in users. |
+| **Enabled** | Service exists site-wide. Off = hidden for **everyone**, including admins and album owners. |
 | **Visitors** | Anonymous viewers can see it. |
 | **Signed-in** | Authenticated users can see it. Posting comments and creating tasks still requires a signed-in user. |
 
-**Album owners and admins always see all three sections** on albums they can access, so they can moderate even when Visitors / Signed-in are off. Unchecking **Enabled** still leaves the panel on for those roles.
+When a service is **enabled**, album owners and admins still see it so they can moderate, even if Visitors / Signed-in are off.
 
-To hide the block from the public: uncheck **Enabled** on Comments, Tasks, and Activity, then save. Open the album in a private window (not logged in as admin/owner) to confirm.
+**To remove Activity / Tasks / Comments from the album page:** Admin → **Site configuration** → **Sharing** → **Comments & collaboration**. Uncheck **Enabled** on Comments, Tasks, and Activity. Save. Refresh the album.
 
 ## Where it lives
 

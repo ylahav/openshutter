@@ -6,8 +6,9 @@
 - **Album face review.** On `/admin/albums/:id`, **Review faces** opens a popup with the same face section as photo edit: one photo, detected boxes, auto-assigned names when known, assign/update via the dropdown, **Next** = done with that photo.
 
 ### Changed
+- **Disabling album collaboration hides the panel for admins too.** Uncheck **Enabled** on Comments / Tasks / Activity (**Admin → Site configuration → Sharing**) to remove Activity, Tasks, and Comments from the album page for everyone. Owners and admins still see a service when it is enabled but Visitors / Signed-in are off.
 - **SvelteKit 3 config lives in `vite.config.ts`.** `svelte.config.js` is no longer read; adapter, aliases (`$lib`, `$components`, `$pageBuilder`, …), and preprocess are passed to `sveltekit(...)`. `$app/stores` / `$app/environment` are `$app/state` / `$app/env`. Private env (`AUTH_JWT_SECRET`, `BACKEND_URL`) is declared in `frontend/src/env.ts` and imported from `$app/env/private`.
-- **Album collaboration panel documented.** Activity / Tasks / Comments under a public album default on; **Admin → Site configuration → Sharing** controls visitor vs signed-in; owners and admins always see the panel. Guide: `docs/guides/ALBUM_COLLABORATION.md`.
+- **Album collaboration panel documented.** Activity / Tasks / Comments under a public album default on; **Admin → Site configuration → Sharing** controls **Enabled** (everyone) and Visitors / Signed-in. Guide: `docs/guides/ALBUM_COLLABORATION.md`.
 
 ### Removed
 - **Backend `@types/adm-zip`.** `adm-zip` 0.6 ships its own types; the DefinitelyTyped stub is deprecated.

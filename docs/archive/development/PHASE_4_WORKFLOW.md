@@ -379,7 +379,7 @@ Marketplace home: search, category filter, featured section; listing detail: tag
 
 **Public API (v1):** `V1CommentsController`; scopes `comments:read` / `comments:write`.
 
-**Collaboration matrix:** `features.collaboration` per service (`comments`, `tasks`, `activity`) with `enabled`, `public`, `authenticated`. Admin → Site configuration → Sharing. Omitted services default **on**. Album owners/admins always see the album-page panel (`AlbumCollaborationPanel` under the photos) for moderation. Operator guide: [`ALBUM_COLLABORATION.md`](../../guides/ALBUM_COLLABORATION.md).
+**Collaboration matrix:** `features.collaboration` per service (`comments`, `tasks`, `activity`) with `enabled`, `public`, `authenticated`. Admin → Site configuration → Sharing. Omitted services default **on**. `enabled: false` hides that service for everyone (including moderators); when enabled, owners/admins still see it if Visitors / Signed-in are off. Operator guide: [`ALBUM_COLLABORATION.md`](../../guides/ALBUM_COLLABORATION.md).
 
 **Deferred:** Deeper threading, rich text, dedicated unread-count API, push notifications.
 

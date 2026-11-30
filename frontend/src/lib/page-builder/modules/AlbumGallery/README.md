@@ -6,7 +6,7 @@ Primary album browser: sub-albums, photos, or both; optional album header (title
 
 On **`albumSource: current`**, if the album has **photo groups** (`album.photoGroups` from `GET /api/albums/:idOrAlias/data`), the layout shows each group’s title and description above that group’s photos, in admin order, then leftover ungrouped photos. Mixed interleaved mode is ignored while groups exist. Groups are authored on **`/admin/albums/:id`** (create empty groups, then bulk **Add to group**), not as module props. Videos stay ungrouped. Guide: [`docs/guides/PHOTO_GROUPS.md`](../../../../../../docs/guides/PHOTO_GROUPS.md).
 
-Below the photos, the same current-album view may show **Activity feed**, **Tasks**, and **Comments** (`AlbumCollaborationPanel`). Those default on; site-config Sharing controls visitor vs signed-in visibility, and album owners/admins always see the panel. Guide: [`docs/guides/ALBUM_COLLABORATION.md`](../../../../../../docs/guides/ALBUM_COLLABORATION.md).
+Below the photos, the same current-album view may show **Activity feed**, **Tasks**, and **Comments** (`AlbumCollaborationPanel`). Those default on; **Admin → Site configuration → Sharing** **Enabled** hides a service for everyone. Guide: [`docs/guides/ALBUM_COLLABORATION.md`](../../../../../../docs/guides/ALBUM_COLLABORATION.md).
 
 ## Configuration (`props`)
 

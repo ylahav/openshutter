@@ -44,16 +44,19 @@ export function resolveCollaborationVisibility(
 	};
 }
 
-/** Album owner/admin always sees collaboration blocks for moderation. */
+/**
+ * Album owner/admin still see an enabled service when Visitors / Signed-in are off,
+ * so they can moderate. `enabled: false` hides it for everyone, including them.
+ */
 export function showCollabServiceForViewer(
 	vis: ResolvedCollaborationVisibility,
 	service: CollaborationService,
 	isAuthenticated: boolean,
 	isAlbumModerator: boolean,
 ): boolean {
-	if (isAlbumModerator) return true;
 	const s = vis[service];
 	if (!s.enabled) return false;
+	if (isAlbumModerator) return true;
 	return isAuthenticated ? s.authenticated : s.public;
 }
 

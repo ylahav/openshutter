@@ -1,4 +1,4 @@
-import type { Handle } from '@sveltejs/kit';
+import type { Handle } from '@sveltejs/kit/hooks';
 import { AUTH_JWT_SECRET } from '$app/env/private';
 import { jwtVerify } from 'jose';
 import { resolveSiteContext } from '$lib/server/site-context';
