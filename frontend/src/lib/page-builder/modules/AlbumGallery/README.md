@@ -4,6 +4,10 @@
 
 Primary album browser: sub-albums, photos, or both; optional album header (title, description, stats); highly configurable card layouts and sorting.
 
+On **`albumSource: current`**, if the album has **photo groups** (`album.photoGroups` from `GET /api/albums/:idOrAlias/data`), the layout shows each group’s title and description above that group’s photos, in admin order, then leftover ungrouped photos. Mixed interleaved mode is ignored while groups exist. Groups are authored on **`/admin/albums/:id`** (create empty groups, then bulk **Add to group**), not as module props. Videos stay ungrouped. Guide: [`docs/guides/PHOTO_GROUPS.md`](../../../../../../docs/guides/PHOTO_GROUPS.md).
+
+Below the photos, the same current-album view may show **Activity feed**, **Tasks**, and **Comments** (`AlbumCollaborationPanel`). Those default on; site-config Sharing controls visitor vs signed-in visibility, and album owners/admins always see the panel. Guide: [`docs/guides/ALBUM_COLLABORATION.md`](../../../../../../docs/guides/ALBUM_COLLABORATION.md).
+
 ## Configuration (`props`)
 
 See **`config.ts`** for the full field list. Highlights:
@@ -125,6 +129,7 @@ For exact mapping, see `card-layout.ts`.
 - **Intro:** `.pb-albumGallery__intro`, `.pb-albumGallery__title`, `.pb-albumGallery__description`
 - **Lists:** `.pb-albumGallery__list`, modifiers `--row`, `--grid`, `--photos`
 - **Cover aspect (passed to cards):** `.pb-albumGallery__aspect--square` | `--portrait` | `--video`
+- **Photo groups (current album):** `.pb-albumPhotoGroup`, `.pb-albumPhotoGroup__title`, `.pb-albumPhotoGroup__desc`
 - **Current album header (no hero):** `.pb-albumGallery__pageHeaderWrap`, `.pb-albumGallery__pageHeaderCard`, `.pb-albumGallery__pageTitle`, …
 - **Empty / loading:** `.pb-albumGallery__empty`, `.pb-albumGallery__loading`, `.pb-albumGallery__spinner`
 - **Tokens:** `--tp-surface-*`, `--tp-fg`, `--tp-fg-muted`, `--tp-border`, `--os-primary`

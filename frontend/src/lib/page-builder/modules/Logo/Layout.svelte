@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { publicSiteLogo, siteConfigData } from '$stores/siteConfig';
 	import { currentLanguage } from '$stores/language';
 	import { activeTemplate } from '$stores/template';

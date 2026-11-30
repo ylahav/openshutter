@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { currentLanguage } from '$stores/language';
 	import { MultiLangUtils } from '$utils/multiLang';
@@ -69,7 +69,7 @@
 		name: string | { en?: string; he?: string };
 	}
 
-	const albumId: string = $page.params.id || '';
+	const albumId: string = page.params.id || '';
 	let album: Album | null = $state(untrack(() => (data.album as Album | null) ?? null));
 	let loading = $state(untrack(() => !data.album && !data.loadError));
 	let saving = $state(false);

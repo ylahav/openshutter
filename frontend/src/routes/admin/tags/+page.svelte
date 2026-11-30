@@ -56,9 +56,8 @@
 		if (categoryFilter !== 'all') params.set('category', categoryFilter);
 		const query = params.toString();
 		await goto(query ? `/admin/tags?${query}` : '/admin/tags', {
-			keepFocus: true,
-			noScroll: true,
-			invalidateAll: true
+			reset: false,
+			refreshAll: true
 		});
 	}
 	// Otherwise, calling translate(...) during initialization can throw.

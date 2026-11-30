@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { setContext } from 'svelte';
 	import { writable, type Writable } from 'svelte/store';
-	import { page as pageStore } from '$app/stores';
+	import { page as pageStore } from '$app/state';
 	import type { PageData, PageModuleData } from '$lib/types/page-builder';
 	import PageBuilderGrid from './PageBuilderGrid.svelte';
 	import HeroModule from './modules/HeroModule.svelte';
@@ -111,7 +111,7 @@
 		);
 	});
 
-	const routeParams = $derived(($pageStore.params || {}) as Record<string, string | undefined>);
+	const routeParams = $derived((pageStore.params || {}) as Record<string, string | undefined>);
 	const routeAlias = $derived(
 		routeParams?.albumAlias || routeParams?.alias || routeParams?.id || null
 	);

@@ -79,9 +79,8 @@
 		if (searchTerm.trim()) params.set('search', searchTerm.trim());
 		const query = params.toString();
 		await goto(query ? `/admin/people?${query}` : '/admin/people', {
-			keepFocus: true,
-			noScroll: true,
-			invalidateAll: true
+			reset: false,
+			refreshAll: true
 		});
 	}
 

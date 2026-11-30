@@ -2,8 +2,8 @@
 	import '$lib/styles/admin.css';
 	import { onMount, onDestroy } from 'svelte';
 	import type { Snippet } from 'svelte';
-	import { page } from '$app/stores';
-	import { browser } from '$app/environment';
+	import { page } from '$app/state';
+	import { browser } from '$app/env';
 	import { get } from 'svelte/store';
 	import AdminToastRegion from '$lib/components/admin/AdminToastRegion.svelte';
 	import AdminSidebar from '$lib/components/admin/AdminSidebar.svelte';
@@ -40,7 +40,7 @@
 			: []
 	);
 	const showAdminLangSwitch = $derived(adminUiLanguages.length > 1);
-	const showUiDebug = $derived(browser && $page.url.searchParams.get('uiDebug') === '1');
+	const showUiDebug = $derived(browser && page.url.searchParams.get('uiDebug') === '1');
 
 	$effect(() => {
 		if (!browser || adminUiLanguages.length === 0) return;

@@ -110,7 +110,7 @@ Onboarding for **implementors**. Operators: **[`../guides/TEMPLATING_USER_GUIDE.
 | **Registry** | Maps pack id → Svelte components; normalizes legacy ids | `frontend/src/lib/template/packs/registry.ts` |
 | **Live template config** | Colors, fonts, layout, `pageModules` / `pageLayout`, … | `site_config.template` → `GET /api/site-config` |
 | **Themes** | MongoDB `themes` rows with `baseTemplate` + overrides | Admin → Templates; **Apply** / **Set as default** updates live `site_config` |
-| **Page builder** | `PageRenderer` + grid / breakpoints; **primitives** (header widgets) under `page-builder/primitives/`; **modules** under `page-builder/modules/` | `frontend/src/lib/page-builder/` (alias **`$pageBuilder`** in `frontend/svelte.config.js`), `frontend/src/lib/template/` |
+| **Page builder** | `PageRenderer` + grid / breakpoints; **primitives** (header widgets) under `page-builder/primitives/`; **modules** under `page-builder/modules/` | `frontend/src/lib/page-builder/` (alias **`$pageBuilder`** in `frontend/vite.config.ts`), `frontend/src/lib/template/` |
 
 Visitor routes use `BodyTemplateWrapper` and `activeTemplate` from [`frontend/src/lib/stores/template.ts`](../../frontend/src/lib/stores/template.ts). **Admin** uses `AdminAppChrome` only (`activeTemplate` is forced to `noir` on `/admin`).
 

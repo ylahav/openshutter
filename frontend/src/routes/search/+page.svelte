@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { t } from '$stores/i18n';
 	import { productName, siteConfigData } from '$stores/siteConfig';
 	import { viewportWidth } from '$lib/stores/viewport';
@@ -13,7 +13,7 @@
 	let { data }: { data: PageData } = $props();
 
 const searchUiVariant = $derived(($activeTemplate === 'noir' ? 'noir' : 'default') as 'noir' | 'default');
-	const initialQuery = $derived($page.url.searchParams.get('q') || '');
+	const initialQuery = $derived(page.url.searchParams.get('q') || '');
 
 const aliasModules = $derived((data.aliasModules || []) as PageModuleData[]);
 const headerModules = $derived(((data as { headerModules?: unknown }).headerModules ?? []) as PageModuleData[]);

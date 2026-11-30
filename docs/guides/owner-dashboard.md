@@ -52,6 +52,7 @@ The Owner Dashboard provides a focused interface for users with the 'owner' role
 - Edit own albums only
 - Delete own albums only
 - Set album privacy and featured status
+- **Photo groups** on album detail (`/admin/albums/:id`, same page Editors use): create empty groups (title, description, order), then select photos and **Add to group** (bulk action). Saved via `PUT /api/admin/albums/:id/photo-groups` (ownership enforced). The public album shows groups then ungrouped photos. Guide: [`PHOTO_GROUPS.md`](./PHOTO_GROUPS.md).
 
 #### Album Cards Display
 - Cover photo thumbnail
@@ -119,7 +120,7 @@ When an owner does **not** use "Use main domain connection" (i.e. they have thei
 - `POST /api/admin/photos/bulk/re-extract-exif` - Bulk re-extract EXIF (admin only in UI; backend allows owner for own album photos)
 - `POST /api/admin/photos/bulk/regenerate-thumbnails` - Bulk regenerate thumbnails (admin only in UI; backend allows owner for own album photos)
 - `POST /api/admin/photos/bulk/regenerate-thumbnails-stream` - Same, returns NDJSON stream for progress (admin UI uses this)
-- `GET /api/admin/albums`, `GET/PUT/DELETE /api/admin/albums/:id`, etc. - Album management (owner: filtered to own albums)
+- `GET /api/admin/albums`, `GET/PUT/DELETE /api/admin/albums/:id`, `PUT /api/admin/albums/:id/photo-groups`, etc. - Album management (owner: filtered to own albums)
 
 ### 5. Search insights (`/owner/analytics`)
 
@@ -302,14 +303,14 @@ All UI text uses translation keys from `src/i18n/en.json`:
 ## Future Enhancements
 
 ### Planned Features
-- Album sharing and collaboration
 - Advanced album settings
 - Bulk operations
 - Album templates
 - Export functionality
 
 ### Implemented (Owner Management)
-- **Photo upload and management**: Owners can upload photos to their albums, edit photos at `/owner/photos/[id]/edit` (metadata, thumbnails, EXIF), and delete photos from the album detail page. Backend enforces ownership via AdminOrOwnerGuard and album.createdBy checks.
+- **Photo upload and management**: Owners can upload photos to their albums, edit photos at `/admin/photos/[id]/edit` (metadata, thumbnails, EXIF), and delete photos from the album detail page. Backend enforces ownership via AdminOrOwnerGuard and album.createdBy checks.
+- **Album collaboration**: Public albums show Activity / Tasks / Comments under the photos. Configure **Admin → Site configuration → Sharing**. Owners and admins always see the panel for moderation. Guide: [ALBUM_COLLABORATION.md](./ALBUM_COLLABORATION.md).
 
 ### Potential Improvements
 - Drag-and-drop album reordering

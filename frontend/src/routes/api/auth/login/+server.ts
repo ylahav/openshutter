@@ -1,24 +1,20 @@
 import { json } from '@sveltejs/kit';
+import { AUTH_JWT_SECRET, BACKEND_URL } from '$app/env/private';
 import type { RequestHandler } from './$types';
 import { SignJWT } from 'jose';
-import { env } from '$env/dynamic/private';
 import { logger } from '$lib/utils/logger';
 import { forwardedHostHeadersFromRequest } from '$lib/server/forward-host';
 
 // Simple static JWT secret - backend handles all authentication
 function getJWTSecret(): Uint8Array {
-	const baseSecret = env.AUTH_JWT_SECRET || process.env.AUTH_JWT_SECRET;
+	const baseSecret = AUTH_JWT_SECRET;
 	if (!baseSecret) {
 		throw new Error('AUTH_JWT_SECRET environment variable must be set');
 	}
 	return new TextEncoder().encode(baseSecret);
 }
 
-const JWT_SECRET = getJWTSecret();
 const JWT_TTL = 60 * 60 * 24 * 7; // 7 days
-
-// Backend API URL - use absolute URL for server-side requests
-const BACKEND_URL = env.BACKEND_URL || process.env.BACKEND_URL || 'http://localhost:5000';
 
 export const POST: RequestHandler = async ({ request, cookies }) => {
 	try {
@@ -58,7 +54,7 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 			.setSubject(user.id)
 			.setIssuedAt()
 			.setExpirationTime(`${JWT_TTL}s`)
-			.sign(JWT_SECRET);
+			.sign(getJWTSecret());
 		
 		// Log token creation for debugging
 		logger.debug('[Login API] Token created:', {

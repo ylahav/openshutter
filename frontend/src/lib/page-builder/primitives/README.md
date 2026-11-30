@@ -11,7 +11,7 @@ Reusable, site-facing controls that are also wrapped by **page builder modules**
 
 ## Import alias
 
-Use the `$pageBuilder` alias (see `svelte.config.js`):
+Use the `$pageBuilder` alias (see `frontend/vite.config.ts`):
 
 ```ts
 import Menu from '$pageBuilder/primitives/menu/Menu.svelte';

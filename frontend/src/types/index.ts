@@ -113,6 +113,14 @@ export interface Album {
   coverPhotoId?: string
   /** Per-album presentation look. Empty/null inherits theme then pack default. */
   lookId?: string | null
+  /** Ordered photo groups shown on the public album page. */
+  photoGroups?: Array<{
+    _id: string
+    title?: MultiLangText | string
+    description?: MultiLangHTML | string
+    photoIds?: string[]
+    order?: number
+  }>
   photoCount: number
   firstPhotoDate?: Date // Date of the earliest photo in the album
   lastPhotoDate?: Date // Date of the latest photo in the album

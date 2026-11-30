@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { activeTemplate } from '$stores/template';
 	import SearchResults from '$lib/components/search/SearchResults.svelte';
 	import { logger } from '$lib/utils/logger';

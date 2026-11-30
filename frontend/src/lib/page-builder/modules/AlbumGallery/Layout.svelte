@@ -1,6 +1,6 @@
 <!-- frontend/src/lib/page-builder/modules/AlbumGallery/Layout.svelte -->
 <script lang="ts">
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { currentLanguage } from '$stores/language';
 	import { siteConfigData } from '$stores/siteConfig';
 	import { activeTemplate } from '$stores/template';
@@ -22,7 +22,8 @@
 	} from '$lib/utils/collaboration-visibility';
 	import { resolveAlbumLook, type AlbumCoverStyle } from '$lib/template/album-looks';
 	import { albumSlugFromRouteParams } from '$lib/utils/album-route-params';
-	import { page } from '$app/stores';
+	import { partitionPhotosByGroups, serializeAlbumPhotoGroups } from '$lib/utils/photo-groups';
+	import { page } from '$app/state';
 	import AlbumCard from './AlbumCard.svelte';
 	import PhotoCard from './PhotoCard.svelte';
 	import JustifiedPhotoGrid from './JustifiedPhotoGrid.svelte';
@@ -393,6 +394,17 @@
 
 	const albumItems = $derived(sortedAlbums.filter((item) => item.cardType !== 'photo'));
 	const photoItems = $derived(sortedAlbums.filter((item) => item.cardType === 'photo'));
+	const albumPhotoGroups = $derived(serializeAlbumPhotoGroups(currentAlbum?.photoGroups));
+	const photoGroupLayout = $derived(
+		albumSource === 'current' && albumPhotoGroups.length > 0
+			? partitionPhotosByGroups(photoItems, albumPhotoGroups)
+			: null
+	);
+	const orderedPhotoItems = $derived(
+		photoGroupLayout
+			? [...photoGroupLayout.groups.flatMap((section) => section.photos), ...photoGroupLayout.ungrouped]
+			: photoItems
+	);
 	// Get album alias from page context (URL parameter), with URL fallback.
 	const currentAlbumAlias = $derived.by(() => {
 		const fromData =
@@ -403,7 +415,7 @@
 			(typeof data?.routeParams?.albumAlias === 'string' && data.routeParams.albumAlias.trim()) ||
 			'';
 		if (fromData) return fromData;
-		const fromRoute = albumSlugFromRouteParams($page?.params);
+		const fromRoute = albumSlugFromRouteParams(page?.params);
 		if (fromRoute) return fromRoute;
 		if (browser && typeof window !== 'undefined') {
 			const path = window.location.pathname || '';
@@ -523,8 +535,8 @@
 		return getPhotoFullUrl(leading) || leading.coverUrl || '';
 	}
 
-	// Lightbox should follow the same photo order as what's currently displayed (manual/interleaved included).
-	const lightboxPhotosSource = $derived(sortedAlbums.filter((a) => a.cardType === 'photo'));
+	// Lightbox follows the on-page photo order (groups, then leftovers).
+	const lightboxPhotosSource = $derived(orderedPhotoItems);
 	const lightboxIndexById = $derived.by(() => {
 		const m = new Map<string, number>();
 		lightboxPhotosSource.forEach((p, idx) => {
@@ -920,8 +932,135 @@
 				{/if}
 			{/if}
 
+			{#snippet photosGrid(list: AlbumCard[])}
+				{#if list.length === 0}
+					<!-- empty -->
+				{:else if photoGridForLayout === 'justifiedRows'}
+					<div class="pb-albumGallery__photosJustified">
+						<JustifiedPhotoGrid
+							photos={list}
+							gapPx={albumLook.gapPx}
+							targetRowHeight={220}
+							onopen={({ photo }) => openLightboxForPhoto(photo)}
+						/>
+					</div>
+				{:else if photoGridVisual === 'largePreview'}
+					<div class="pb-albumGallery__largePreview">
+						<div class="pb-albumGallery__largePreviewHero">
+							<PhotoCard
+								gridIndex={0}
+								photo={list[0]}
+								coverAspectClass={largePreviewHeroAspectClass}
+								cardFieldOrder={photoCardFieldOrder}
+								showTitle={showPhotoTitle}
+								{showCover}
+								showDescription={showPhotoDescription}
+								{descriptionLines}
+								showFeaturedBadge={showPhotoFeaturedBadge}
+								presentation="full"
+								onopen={() => openLightboxForPhoto(list[0])}
+							/>
+						</div>
+						{#if list.length > 1}
+							<div
+								class="pb-albumGallery__largePreviewRest pb-albumGallery__list pb-albumGallery__list--photos"
+							>
+								{#each list.slice(1) as album, pi}
+									<PhotoCard
+										gridIndex={pi + 1}
+										photo={album}
+										coverAspectClass={photoCoverAspectClass}
+										cardFieldOrder={photoCardFieldOrder}
+										showTitle={showPhotoTitle}
+										{showCover}
+										showDescription={showPhotoDescription}
+										{descriptionLines}
+										showFeaturedBadge={showPhotoFeaturedBadge}
+										presentation={photoCardPres}
+										captionPlacement={photoCardCaption}
+										onopen={() => openLightboxForPhoto(album)}
+									/>
+								{/each}
+							</div>
+						{/if}
+					</div>
+				{:else}
+					<div class={groupedPhotosListClass}>
+						{#each list as album, pi}
+							<PhotoCard
+								gridIndex={pi}
+								photo={album}
+								coverAspectClass={photoCoverAspectClass}
+								cardFieldOrder={photoCardFieldOrder}
+								showTitle={showPhotoTitle}
+								{showCover}
+								showDescription={showPhotoDescription}
+								{descriptionLines}
+								showFeaturedBadge={showPhotoFeaturedBadge}
+								presentation={photoCardPres}
+								captionPlacement={photoCardCaption}
+								onopen={() => openLightboxForPhoto(album)}
+							/>
+						{/each}
+					</div>
+				{/if}
+			{/snippet}
+
 			{#if sortedAlbums.length > 0}
-				{#if cardDataType === 'both' && mixedDisplayMode === 'grouped'}
+				{#if photoGroupLayout}
+					{#if albumItems.length > 0}
+						{#if showGridSectionHeadings}
+							<h3 class="pb-albumGallery__sectionTitle">
+								Sub-albums
+							</h3>
+						{/if}
+						<div class={albumListBaseClass}>
+							{#each albumItems as album, ai}
+								<AlbumCard
+									album={album}
+									href={`/albums/${album.alias ?? ''}`}
+									coverUrl={coverImages[album._id ?? ''] || ''}
+									coverAspectClass={albumCardCoverAspectClass}
+									layout={albumCardLayout}
+									cardFieldOrder={albumCardFieldOrder}
+									showTitle={showAlbumTitle}
+									{showCover}
+									showDescription={showAlbumDescription}
+									{descriptionLines}
+									{showPhotoCount}
+									showFeaturedBadge={showAlbumFeaturedBadge}
+									variant={albumCardVisual}
+									editorialIndex={albumCardVisual === 'editorialList' ? ai + 1 : undefined}
+								/>
+							{/each}
+						</div>
+					{/if}
+					{#each photoGroupLayout.groups as section (section.group._id)}
+						{#if section.photos.length > 0}
+							<section class="pb-albumPhotoGroup">
+								{#if MultiLangUtils.getTextValue(section.group.title, $currentLanguage)}
+									<h3 class="pb-albumPhotoGroup__title">
+										{MultiLangUtils.getTextValue(section.group.title, $currentLanguage)}
+									</h3>
+								{/if}
+								{#if MultiLangUtils.getHTMLValue(section.group.description, $currentLanguage)}
+									<div class="pb-albumPhotoGroup__desc">
+										{@html MultiLangUtils.getHTMLValue(section.group.description, $currentLanguage)}
+									</div>
+								{/if}
+								{@render photosGrid(section.photos)}
+							</section>
+						{/if}
+					{/each}
+					{#if photoGroupLayout.ungrouped.length > 0}
+						{#if showGridSectionHeadings || photoGroupLayout.groups.some((s) => s.photos.length > 0)}
+							<h3 class="pb-albumGallery__sectionTitle">
+								Photos
+							</h3>
+						{/if}
+						{@render photosGrid(photoGroupLayout.ungrouped)}
+					{/if}
+				{:else if cardDataType === 'both' && mixedDisplayMode === 'grouped'}
 					{#if albumItems.length > 0}
 						{#if showGridSectionHeadings}
 							<h3 class="pb-albumGallery__sectionTitle">
@@ -955,75 +1094,7 @@
 								Photos
 							</h3>
 						{/if}
-						{#if photoGridForLayout === 'justifiedRows'}
-							<div class="pb-albumGallery__photosJustified">
-								<JustifiedPhotoGrid
-									photos={photoItems}
-									gapPx={albumLook.gapPx}
-									targetRowHeight={220}
-									onopen={({ photo }) => openLightboxForPhoto(photo)}
-								/>
-							</div>
-						{:else if photoGridVisual === 'largePreview'}
-							<div class="pb-albumGallery__largePreview">
-								<div class="pb-albumGallery__largePreviewHero">
-									<PhotoCard
-										gridIndex={0}
-										photo={photoItems[0]}
-										coverAspectClass={largePreviewHeroAspectClass}
-										cardFieldOrder={photoCardFieldOrder}
-										showTitle={showPhotoTitle}
-										{showCover}
-										showDescription={showPhotoDescription}
-										{descriptionLines}
-										showFeaturedBadge={showPhotoFeaturedBadge}
-										presentation="full"
-										onopen={() => openLightboxForPhoto(photoItems[0])}
-									/>
-								</div>
-								{#if photoItems.length > 1}
-									<div
-										class="pb-albumGallery__largePreviewRest pb-albumGallery__list pb-albumGallery__list--photos"
-									>
-										{#each photoItems.slice(1) as album, pi}
-											<PhotoCard
-												gridIndex={pi + 1}
-												photo={album}
-												coverAspectClass={photoCoverAspectClass}
-												cardFieldOrder={photoCardFieldOrder}
-												showTitle={showPhotoTitle}
-												{showCover}
-												showDescription={showPhotoDescription}
-												{descriptionLines}
-												showFeaturedBadge={showPhotoFeaturedBadge}
-												presentation={photoCardPres}
-												captionPlacement={photoCardCaption}
-												onopen={() => openLightboxForPhoto(album)}
-											/>
-										{/each}
-									</div>
-								{/if}
-							</div>
-						{:else}
-							<div class={groupedPhotosListClass}>
-								{#each photoItems as album, pi}
-									<PhotoCard
-										gridIndex={pi}
-										photo={album}
-										coverAspectClass={photoCoverAspectClass}
-										cardFieldOrder={photoCardFieldOrder}
-										showTitle={showPhotoTitle}
-										{showCover}
-										showDescription={showPhotoDescription}
-										{descriptionLines}
-										showFeaturedBadge={showPhotoFeaturedBadge}
-										presentation={photoCardPres}
-										captionPlacement={photoCardCaption}
-										onopen={() => openLightboxForPhoto(album)}
-									/>
-								{/each}
-							</div>
-						{/if}
+						{@render photosGrid(photoItems)}
 					{/if}
 				{:else}
 					<div class={interleavedListClass}>

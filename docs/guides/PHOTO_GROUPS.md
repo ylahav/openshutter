@@ -1,0 +1,50 @@
+# Album photo groups
+
+Split some of an album’s **photos** into ordered sections. Each group has a multilingual title, an optional HTML description, and a list of photo IDs. The public album page shows each group (title, description, photos) in that order, then leftover ungrouped photos.
+
+Videos are not grouped.
+
+## Admin workflow (`/admin/albums/:id`)
+
+Groups start **empty**. Photos are assigned from the album grid, the same way as **Set location**. Grouped photos are shown **inside that group’s accordion** in the Photos section (same tiles: select, edit, delete). Ungrouped photos sit below under **Ungrouped**.
+
+1. In **Photo groups**, click **Add group**. Set title and description. Use **Up** / **Down** for order. Click **Save groups**.
+2. In **Ungrouped**, select one or more photos.
+3. Click **Add to group** (bulk bar, also under **More**). Pick the group, then **Apply**. The photos move into that group’s accordion.
+
+A photo can belong to at most one group. Adding it to a group removes it from any other. Hover a grouped tile and choose **Remove from group** to send it back to Ungrouped.
+
+**Add to group** only lists groups that have already been saved. Create the group and save it before assigning photos.
+
+Editors (owners) can do this on albums they created. The same album detail page is `/admin/albums/:id` (legacy `/owner/albums/:id` redirects there).
+
+## Visitor album
+
+`GET /api/albums/:idOrAlias/data` returns `album.photoGroups`. When any group has photos, the photo list is sorted in group order (then ungrouped), then paged — page 1 is the start of that sequence.
+
+`AlbumGallery` (`albumSource: current`) renders each non-empty group as `.pb-albumPhotoGroup`, then ungrouped photos. Mixed **interleaved** sub-album/photo mode is skipped while groups exist. Empty groups stay hidden until they have loaded photos.
+
+Groups are **not** page-builder module props. Author them on the album; the `albumView` module reads `album.photoGroups`.
+
+## Data
+
+Stored on the **album** document (`photoGroups[]`), not on Photo:
+
+```ts
+{
+  _id: ObjectId,
+  title: MultiLangText | string,
+  description?: MultiLangHTML | string,
+  photoIds: ObjectId[],
+  order: number,
+}
+```
+
+## API
+
+- `PUT /api/admin/albums/:id/photo-groups` — replace groups (`AdminOrOwnerGuard`; owners only for albums they created). Body: `{ groups: [{ _id?, title, description, photoIds, order? }] }`. Photo IDs not in the album are dropped; if a photo is listed twice, the first group wins.
+- SvelteKit proxy (production): `frontend/src/routes/api/admin/albums/[id]/photo-groups/+server.ts` (`requireAdminOrOwner`).
+- `GET /api/albums/:idOrAlias/data` — visitor payload includes `album.photoGroups`.
+- Admin `GET /api/admin/albums/:id` includes serialized `photoGroups`.
+
+Helpers: `backend/src/common/utils/photo-groups.ts`, `frontend/src/lib/utils/photo-groups.ts` (`assignPhotosToGroup` for the bulk action). Admin UI: `frontend/src/lib/admin/AlbumPhotoGroups.svelte`.

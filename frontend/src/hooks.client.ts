@@ -1,4 +1,4 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 
 /**
  * Admin interactivity fallbacks — work even when Svelte hydration fails on legacy pages.

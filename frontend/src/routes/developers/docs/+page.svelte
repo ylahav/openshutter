@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { productName } from '$stores/siteConfig';
 
 	// Swagger UI is served by the backend at /api/v1/docs when backend is running

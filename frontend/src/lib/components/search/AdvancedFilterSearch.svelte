@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { currentLanguage } from '$stores/language';
 	import { MultiLangUtils } from '$utils/multiLang';
@@ -42,15 +42,15 @@
 		hasMore: boolean;
 	}
 
-	let query = $state(untrack(() => initialQuery || $page.url.searchParams.get('q') || ''));
+	let query = $state(untrack(() => initialQuery || page.url.searchParams.get('q') || ''));
 	let filters = $state<AdvancedFilters>({
-		albumId: $page.url.searchParams.get('albumId') || null,
-		tags: $page.url.searchParams.get('tags')?.split(',').filter(Boolean) || [],
-		people: $page.url.searchParams.get('people')?.split(',').filter(Boolean) || [],
-		locationIds: $page.url.searchParams.get('locationIds')?.split(',').filter(Boolean) || [],
-		dateFrom: $page.url.searchParams.get('dateFrom') || '',
-		dateTo: $page.url.searchParams.get('dateTo') || '',
-		sortOrder: ($page.url.searchParams.get('sortOrder') as 'asc' | 'desc') || 'desc'
+		albumId: page.url.searchParams.get('albumId') || null,
+		tags: page.url.searchParams.get('tags')?.split(',').filter(Boolean) || [],
+		people: page.url.searchParams.get('people')?.split(',').filter(Boolean) || [],
+		locationIds: page.url.searchParams.get('locationIds')?.split(',').filter(Boolean) || [],
+		dateFrom: page.url.searchParams.get('dateFrom') || '',
+		dateTo: page.url.searchParams.get('dateTo') || '',
+		sortOrder: (page.url.searchParams.get('sortOrder') as 'asc' | 'desc') || 'desc'
 	});
 
 	let showFilterPanel = $state(false);
@@ -82,7 +82,7 @@
 	let searchTimeout: ReturnType<typeof setTimeout> | null = null;
 
 	$effect(() => {
-		const urlParams = $page.url.searchParams;
+		const urlParams = page.url.searchParams;
 		filters = {
 			albumId: urlParams.get('albumId') || null,
 			tags: urlParams.get('tags')?.split(',').filter(Boolean) || [],
@@ -250,11 +250,11 @@
 		if (nextFilters.dateTo?.trim()) params.set('dateTo', nextFilters.dateTo.trim());
 		if (nextFilters.sortOrder && nextFilters.sortOrder !== 'desc') params.set('sortOrder', nextFilters.sortOrder);
 		const search = params.toString();
-		return `${$page.url.pathname}${search ? `?${search}` : ''}`;
+		return `${page.url.pathname}${search ? `?${search}` : ''}`;
 	}
 
 	function updateUrlFromFilters(nextFilters: AdvancedFilters) {
-		goto(buildSearchUrl(nextFilters), { replaceState: true });
+		goto(buildSearchUrl(nextFilters), { replace: true });
 	}
 
 	async function openFilterPanel() {

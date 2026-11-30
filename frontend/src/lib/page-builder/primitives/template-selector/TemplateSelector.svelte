@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { activeTemplate } from '$stores/template';
 	import { siteConfigData } from '$stores/siteConfig';
 	import { auth } from '$lib/stores/auth';

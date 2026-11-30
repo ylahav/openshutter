@@ -37,11 +37,11 @@
 	</header>
 {:else if style === 'split'}
 	<header class={coverClass}>
-		<div class="pb-albumCover__splitMedia">
-			{#if imageUrl}
+		{#if imageUrl}
+			<div class="pb-albumCover__splitMedia">
 				<img class="pb-albumCover__img" src={imageUrl} alt="" />
-			{/if}
-		</div>
+			</div>
+		{/if}
 		<div class="pb-albumCover__splitCopy">
 			<a class="pb-albumCover__back" href={backHref}>{backLabel}</a>
 			{#if title}
@@ -69,11 +69,11 @@
 				<p class="pb-albumCover__stats">{stats}</p>
 			{/if}
 		</div>
-		<div class="pb-albumCover__stackMedia">
-			{#if imageUrl}
+		{#if imageUrl}
+			<div class="pb-albumCover__stackMedia">
 				<img class="pb-albumCover__img" src={imageUrl} alt="" />
-			{/if}
-		</div>
+			</div>
+		{/if}
 	</header>
 {:else}
 	<header class={coverClass}>

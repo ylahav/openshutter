@@ -1,7 +1,6 @@
 import { tokenRenewalNotification } from '$lib/stores/tokenRenewal';
-import { browser } from '$app/environment';
-import { get } from 'svelte/store';
-import { page } from '$app/stores';
+import { browser } from '$app/env';
+import { page } from '$app/state';
 import { logger } from './logger';
 
 /**
@@ -19,7 +18,7 @@ export async function handleImageError(imageUrl: string): Promise<boolean> {
 	}
 
 	// Only show notification on admin pages (where admins can actually renew)
-	const currentPath = get(page).url.pathname;
+	const currentPath = page.url.pathname;
 	const isAdminPage = currentPath.startsWith('/admin');
 	if (!isAdminPage) {
 		return false;

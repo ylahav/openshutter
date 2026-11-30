@@ -63,6 +63,13 @@ The access control system determines which albums users can view based on their 
   allowedGroups: string[],  // Array of group aliases
   createdBy: string,        // User ID who created the album
   coverPhotoId: ObjectId,   // Selected cover photo
+  photoGroups?: Array<{     // Ordered photo sections on the public album
+    _id: ObjectId,
+    title: MultiLangText | string,
+    description?: MultiLangHTML | string,
+    photoIds: ObjectId[],
+    order: number,
+  }>,
   // ... other fields
 }
 ```
@@ -145,10 +152,12 @@ const albums = await db.collection('albums').find(query).toArray()
 - `GET /api/albums` - Lists albums with access control
 - `GET /api/albums/by-alias/[alias]` - Album details with access control
 - `GET /api/albums/by-alias/[alias]/photos` - Album photos with access control
+- `GET /api/albums/[idOrAlias]/data` - Album payload for the visitor gallery (`album` includes `photoGroups`; photos are sorted in group order when groups exist)
 
 #### Admin Endpoints
 - `GET /api/admin/albums/[id]/photos` - Get photos for cover selection
 - `PUT /api/admin/albums/[id]/cover-photo` - Set album cover photo
+- `PUT /api/admin/albums/[id]/photo-groups` - Replace the album’s photo groups (`AdminOrOwnerGuard`; owners only for albums they created). Body: `{ groups: [{ _id?, title, description, photoIds, order? }] }`. Each photo may belong to at most one group (first group wins); IDs not in the album are dropped. Admin **Add to group** (bulk bar on album detail) uses this same PUT. Guide: [`PHOTO_GROUPS.md`](./PHOTO_GROUPS.md).
 
 ## Frontend Implementation
 
@@ -232,7 +241,7 @@ The Owner Dashboard (`/owner`) provides a focused interface for album owners to 
 Owners can manage **their own** albums and photos using the same backend APIs as admins, with ownership enforced server-side:
 
 - **Backend**: `AdminOrOwnerGuard` allows both `admin` and `owner` roles. Controllers (`AlbumsAdminController`, `PhotosAdminController`) enforce ownership: owners may only access albums/photos where `album.createdBy === user.id`.
-- **Admin album APIs** (`/api/admin/albums/*`): Owners can call these; backend filters album list to own albums and checks ownership on get/update/delete/reorder.
+- **Admin album APIs** (`/api/admin/albums/*`): Owners can call these; backend filters album list to own albums and checks ownership on get/update/delete/reorder/photo-groups.
 - **Admin photo APIs** (`/api/admin/photos/:id`, PUT, DELETE, regenerate-thumbnails, rotate, re-extract-exif; bulk/re-extract-exif, bulk/regenerate-thumbnails, bulk/regenerate-thumbnails-stream): Owners can call these; backend verifies the photo’s album was created by the owner before allowing access.
 - **Frontend**: Owner album management uses `/owner/albums` and `/owner/albums/[id]`; photo edit uses **`/owner/photos/[id]/edit`** (not `/admin/photos/[id]/edit`). Photo edit page loads photo server-side when possible and falls back to client fetch with credentials.
 

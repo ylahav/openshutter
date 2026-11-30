@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { t } from '$stores/i18n';
 	import { siteConfig } from '$stores/siteConfig';
 	import RowColumnLayoutBuilder from '$lib/page-builder/RowColumnLayoutBuilder.svelte';
@@ -38,10 +38,10 @@
 		return (TAB_IDS as string[]).includes(v) ? (v as TabId) : 'default';
 	}
 
-	let activeTab = $state<TabId>(normalizeTab($page.url.searchParams.get('pack')));
+	let activeTab = $state<TabId>(normalizeTab(page.url.searchParams.get('pack')));
 
 	$effect(() => {
-		const fromUrl = normalizeTab($page.url.searchParams.get('pack'));
+		const fromUrl = normalizeTab(page.url.searchParams.get('pack'));
 		if (fromUrl !== activeTab) activeTab = fromUrl;
 	});
 
@@ -290,12 +290,12 @@
 	}
 
 	function switchTab(tab: TabId): void {
-		const params = new URLSearchParams($page.url.searchParams);
+		const params = new URLSearchParams(page.url.searchParams);
 		if (tab === 'default') params.delete('pack');
 		else params.set('pack', tab);
 		const qs = params.toString();
-		const url = qs ? `?${qs}` : $page.url.pathname;
-		goto(url, { replaceState: true, noScroll: true, keepFocus: true });
+		const url = qs ? `?${qs}` : page.url.pathname;
+		goto(url, { replace: true, reset: false });
 	}
 
 	function overrideDefault(): void {

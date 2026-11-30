@@ -13,7 +13,9 @@ type MongoDb = NonNullable<typeof mongoose.connection.db>;
 import { CreateAlbumDto } from './dto/create-album.dto';
 import { UpdateAlbumDto } from './dto/update-album.dto';
 import { ReorderAlbumsDto } from './dto/reorder-albums.dto';
+import { UpdatePhotoGroupsDto } from './dto/update-photo-groups.dto';
 import { normalizeAlbumLookId } from '../common/utils/album-looks';
+import { normalizePhotoGroupsForSave, serializePhotoGroups } from '../common/utils/photo-groups';
 
 function toIdString(value: unknown): string | null {
 	if (value == null) return null;
@@ -344,6 +346,7 @@ export class AlbumsAdminController {
 			parentAlbumId: album.parentAlbumId?.toString() || null,
 			coverPhotoId: album.coverPhotoId?.toString() || null,
 			createdBy: album.createdBy?.toString() || null,
+			photoGroups: serializePhotoGroups(album.photoGroups),
 			order: album.order ?? 0,
 			childAlbumCount: childCountMap.get(album._id.toString()) || 0,
 			allowedGroups: Array.isArray(album.allowedGroups) ? album.allowedGroups : [],
@@ -541,6 +544,7 @@ export class AlbumsAdminController {
 				parentAlbumId: album.parentAlbumId?.toString() || null,
 				coverPhotoId: album.coverPhotoId?.toString() || null,
 				createdBy: album.createdBy?.toString() || null,
+				photoGroups: serializePhotoGroups(album.photoGroups),
 				tags: serializeRefIds(album.tags),
 				allowedUsers: album.allowedUsers?.map((userId: any) => userId.toString()) || [],
 				allowedGroups: album.allowedGroups || [],
@@ -801,6 +805,66 @@ export class AlbumsAdminController {
 	}
 
 	/**
+	 * Replace photo groups for an album (admin or owner).
+	 * Path: PUT /api/admin/albums/:id/photo-groups
+	 */
+	@Put(':id/photo-groups')
+	async updatePhotoGroups(
+		@Param('id') id: string,
+		@Body() body: UpdatePhotoGroupsDto,
+		@Req() req: ExpressRequest,
+	) {
+		try {
+			await connectDB();
+			const db = mongoose.connection.db;
+			if (!db) throw new InternalServerErrorException('Database connection not established');
+
+			let objectId: Types.ObjectId;
+			try {
+				objectId = new Types.ObjectId(id);
+			} catch {
+				throw new BadRequestException('Invalid album ID format');
+			}
+
+			const album = await db.collection('albums').findOne({ _id: objectId });
+			if (!album) throw new NotFoundException('Album not found');
+			if ((req as any).user?.role === 'owner') {
+				await this.assertOwnerCanAccessAlbum(req, album, db);
+			}
+
+			const photos = await db
+				.collection('photos')
+				.find({ $or: [{ albumId: objectId }, { albumId: id }] }, { projection: { _id: 1 } })
+				.toArray();
+			const albumPhotoIds = photos.map((p) => String(p._id));
+			const photoGroups = normalizePhotoGroupsForSave(body?.groups ?? [], albumPhotoIds);
+
+			await db.collection('albums').updateOne(
+				{ _id: objectId },
+				{ $set: { photoGroups, updatedAt: new Date() } },
+			);
+
+			const updated = await db.collection('albums').findOne({ _id: objectId });
+			if (!updated) throw new NotFoundException('Album not found after update');
+
+			return {
+				success: true,
+				data: {
+					...updated,
+					_id: updated._id.toString(),
+					photoGroups: serializePhotoGroups(updated.photoGroups),
+				},
+			};
+		} catch (error) {
+			if (error instanceof HttpException) throw error;
+			this.logger.error('Failed to update album photo groups:', error);
+			throw new InternalServerErrorException(
+				`Failed to update photo groups: ${error instanceof Error ? error.message : 'Unknown error'}`,
+			);
+		}
+	}
+
+	/**
 	 * Update an album (admin or owner of album)
 	 * Path: PUT /api/admin/albums/:id
 	 */
@@ -955,6 +1019,7 @@ export class AlbumsAdminController {
 				createdBy: updatedAlbum.createdBy?.toString() || null,
 				parentAlbumId: updatedAlbum.parentAlbumId?.toString() || null,
 				coverPhotoId: updatedAlbum.coverPhotoId?.toString() || null,
+				photoGroups: serializePhotoGroups(updatedAlbum.photoGroups),
 				tags: updatedAlbum.tags?.map((tag: any) => (tag._id ? tag._id.toString() : tag.toString())) || [],
 				people: updatedAlbum.people?.map((person: any) => (person._id ? person._id.toString() : person.toString())) || [],
 				location: updatedAlbum.location

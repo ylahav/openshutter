@@ -22,7 +22,7 @@ Root [README.md](../README.md), [LICENSE](../LICENSE), and [CHANGELOG.md](../CHA
 **Operations**
 
 - Storage: [guides/STORAGE.md](./guides/STORAGE.md) · [guides/GOOGLE_DRIVE.md](./guides/GOOGLE_DRIVE.md)  
-- Photos: [guides/PHOTO_UPLOAD.md](./guides/PHOTO_UPLOAD.md)  
+- Photos: [guides/PHOTO_UPLOAD.md](./guides/PHOTO_UPLOAD.md) · [guides/PHOTO_GROUPS.md](./guides/PHOTO_GROUPS.md) · [guides/ALBUM_COLLABORATION.md](./guides/ALBUM_COLLABORATION.md)  
 - i18n: [guides/translation-guide.md](./guides/translation-guide.md)  
 - White-label: [guides/WHITE_LABEL.md](./guides/WHITE_LABEL.md)  
 - Templating (Admin): [guides/TEMPLATING_USER_GUIDE.md](./guides/TEMPLATING_USER_GUIDE.md) (includes [CMS page aliases](./guides/TEMPLATING_USER_GUIDE.md#cms-page-aliases))  

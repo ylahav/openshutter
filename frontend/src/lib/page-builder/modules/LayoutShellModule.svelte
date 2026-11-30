@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { getContext, setContext } from 'svelte';
 	import type { Writable } from 'svelte/store';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { siteConfigData } from '$stores/siteConfig';
 	import type { PageModuleData } from '$lib/types/page-builder';
 	import type { ModulePlacement } from '$lib/page-builder/module-cell-placement';
@@ -80,7 +80,7 @@
 
 	const normalizeType = (t: unknown): string => (t === 'albumGallery' ? 'albumView' : String(t ?? ''));
 	const normalizedChildren = $derived(childModules.map((m) => ({ ...m, type: normalizeType((m as any).type) })));
-	const isAdminRoute = $derived($page.url.pathname.startsWith('/admin'));
+	const isAdminRoute = $derived(page.url.pathname.startsWith('/admin'));
 
 	function normalizeRowTemplates(input: unknown): Record<string, string> | undefined {
 		if (!input || typeof input !== 'object' || Array.isArray(input)) return undefined;

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { getPhotoGridUrl } from '$lib/utils/photoUrl';
 	import AlbumGridImage from '$lib/components/AlbumGridImage.svelte';
 	import { layoutJustifiedRows, photoAspectRatio } from './justify-rows';

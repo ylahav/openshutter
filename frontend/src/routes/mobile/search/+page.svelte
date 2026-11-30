@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { productName } from '$stores/siteConfig';
 	import { MultiLangUtils } from '$lib/utils/multiLang';
@@ -18,9 +18,9 @@
 		description?: string;
 	}
 
-	let query = $state($page.url.searchParams.get('q') || '');
+	let query = $state(page.url.searchParams.get('q') || '');
 	let type: 'all' | 'photos' | 'albums' | 'people' | 'locations' = $state(
-		($page.url.searchParams.get('type') as 'all' | 'photos' | 'albums' | 'people' | 'locations') || 'all'
+		(page.url.searchParams.get('type') as 'all' | 'photos' | 'albums' | 'people' | 'locations') || 'all'
 	);
 	let results: SearchResult[]  = $state([]);
 	let loading = $state(false);
@@ -32,8 +32,8 @@
 		}
 	});
 
-$effect(() => { if ($page.url.searchParams.get('q') !== query) {
-		query = $page.url.searchParams.get('q') || '';
+$effect(() => { if (page.url.searchParams.get('q') !== query) {
+		query = page.url.searchParams.get('q') || '';
 		if (query) {
 			performSearch();
 		}

@@ -22,7 +22,7 @@ This document is the **canonical guide** for modules rendered by **`PageRenderer
 | `frontend/src/lib/page-builder/primitives/` | Reusable visitor controls (menu, language selector, theme toggle, template selector). Templates and module `Layout.svelte` files import these directly. | `$pageBuilder/primitives/...` |
 | `frontend/src/lib/page-builder/modules/` | Grid **modules**: `*Module.svelte`, `Layout.svelte`, optional `config.ts`, README. | `$lib/page-builder/modules/...` |
 
-**`$pageBuilder`** is defined in **`frontend/svelte.config.js`** (`kit.alias`). Vitest runs with the SvelteKit Vite plugin, so the same alias resolves in tests. Do not import the removed **`$components/ui`** tree — ESLint **`no-restricted-imports`** in `frontend/eslint.config.js` errors on those specifiers.
+**`$pageBuilder`** is defined in **`frontend/vite.config.ts`** (`sveltekit({ alias })`). Vitest runs with the SvelteKit Vite plugin, so the same alias resolves in tests. Do not import the removed **`$components/ui`** tree — ESLint **`no-restricted-imports`** in `frontend/eslint.config.js` errors on those specifiers.
 
 ### `albumsGrid` vs `albumView` (Album gallery)
 
@@ -583,6 +583,8 @@ High-signal props (see `AlbumGalleryModule.svelte` for the full type): `title`, 
 
 **`limit` vs album detail (`albumSource: current`):** For **root / featured / selected** grids, `limit` caps how many **album cards** appear (upper bound 500 in the layout). On an **album URL** (`current`), the module loads photos in **pages** (100 per request) and shows a **Load more photos** control when the album has more—`limit` does **not** truncate the photo grid on that view.
 
+**Photo groups:** When `albumSource` is `current` and `album.photoGroups` has entries, the layout partitions photos into those groups (admin order) and renders each non-empty group as `.pb-albumPhotoGroup` (title, HTML description, then the photo grid), then leftover ungrouped photos. Mixed **`interleaved`** mode is skipped while groups exist (sub-albums first, then groups). Groups are authored on **`/admin/albums/:id`** (empty group + bulk **Add to group**), not as module props. Videos are not grouped. See [`PHOTO_GROUPS.md`](../guides/PHOTO_GROUPS.md).
+
 **Typical album page** — current album from URL, albums + photos:
 
 ```json
@@ -668,3 +670,5 @@ Move from scattered registration to a **single manifest** (alias, title, region,
 **2026-04:** **§12** — clarified legacy **`props.config`** as debt, not a pattern for new modules. **§13.1** — **`albumsGrid`** adapter reference (flat props + **`data`**); **§13.3** blog adapter called minimal vs §13.1.
 
 **2026-06:** **§5.1** — documented `ModulePropsForm`'s field-schema features: `config.groups[]` + per-field `group` for collapsible sections, and `field.showIf: (props) => boolean` predicate alongside the legacy `visibleWhen` single-key form. AlbumGallery's `config.ts` is the worked example.
+
+**2026-11:** **§13.2** — visitor `albumView` renders album `photoGroups` (title, description, photos, then ungrouped) when present. Admin authors empty groups on `/admin/albums/:id` and assigns photos with bulk **Add to group**.

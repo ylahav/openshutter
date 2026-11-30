@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import MultiLangInput from '$lib/components/MultiLangInput.svelte';
 	import { MultiLangUtils } from '$lib/utils/multiLang';
@@ -28,7 +28,7 @@
 		sortOrder: number;
 	}
 
-	let categoryId = $state($page.params.id);
+	let categoryId = $state(page.params.id);
 	let formData: BlogCategoryFormData = $state({
 		title: { [$currentLanguage]: '' },
 		description: { [$currentLanguage]: '' },

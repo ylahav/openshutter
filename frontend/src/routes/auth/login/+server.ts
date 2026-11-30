@@ -1,21 +1,18 @@
 import { json } from '@sveltejs/kit';
+import { AUTH_JWT_SECRET, BACKEND_URL } from '$app/env/private';
 import type { RequestHandler } from './$types';
 import { SignJWT } from 'jose';
-import { env } from '$env/dynamic/private';
 import { logger } from '$lib/utils/logger';
 
 // Simple static JWT secret - backend handles all authentication
 function getJWTSecret(): Uint8Array {
-	const baseSecret = env.AUTH_JWT_SECRET || process.env.AUTH_JWT_SECRET || 'dev-secret-change-me-in-production';
+	const baseSecret = AUTH_JWT_SECRET || 'dev-secret-change-me-in-production';
 	// Convert string secret to Uint8Array for jose library
 	return new TextEncoder().encode(baseSecret);
 }
 
 const JWT_SECRET = getJWTSecret();
 const JWT_TTL = 60 * 60 * 24 * 7; // 7 days
-
-// Backend API URL - use absolute URL for server-side requests
-const BACKEND_URL = env.BACKEND_URL || process.env.BACKEND_URL || 'http://localhost:5000';
 
 export const POST: RequestHandler = async ({ request, cookies }) => {
 	try {

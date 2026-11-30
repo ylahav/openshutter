@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 OpenShutter is a self-hosted photo gallery management system. The monorepo contains two packages:
 
-- `frontend/` — SvelteKit 2 + Svelte 5 web app (port 4000)
+- `frontend/` — SvelteKit 3 + Svelte 5 web app (port 4000)
 - `backend/` — NestJS REST API (port 5000)
 
 Database: MongoDB (default URI `mongodb://localhost:27017/openshutter`).
@@ -47,7 +47,7 @@ Consequence: for most routes, a request in dev **skips the SvelteKit handler ent
 
 ### Frontend path aliases
 
-Defined in `frontend/svelte.config.js`:
+Defined in `frontend/vite.config.ts` (`sveltekit({ alias })`):
 
 | Alias | Resolves to |
 |-------|-------------|
@@ -89,6 +89,12 @@ Videos are a separate collection from photos (`backend/src/videos/`, model `Vide
 
 Album pages return both `photos` and `videos` from `GET /api/albums/:idOrAlias/data`; the visitor `AlbumGallery` folds videos into the photo-card grid with `mediaType: 'video'`, `coverUrl = poster.url`, and a play-icon overlay + duration badge sits on top of the poster.
 
+### Photo groups
+
+An album can split some of its **photos** (not videos) into ordered sections with a multilingual title and HTML description. Groups live on the album document as `photoGroups[]` (`_id`, `title`, `description`, `photoIds[]`, `order`) — not on Photo. Admin UI is on `/admin/albums/:id`: **Photo groups** creates empty groups (title/description/order); select ungrouped photos and **Add to group** (bulk action, same pattern as Set location). Grouped photos render in that group’s accordion in the Photos section; leftover photos sit under **Ungrouped**. Persist with `PUT /api/admin/albums/:id/photo-groups` (`AdminOrOwnerGuard`; SvelteKit proxy `requireAdminOrOwner`). A photo may appear in at most one group (first group wins on save). Helpers: `backend/src/common/utils/photo-groups.ts`, `frontend/src/lib/utils/photo-groups.ts`. Operator guide: `docs/guides/PHOTO_GROUPS.md`.
+
+Visitor `GET /api/albums/:idOrAlias/data` returns `album.photoGroups`. When any group has `photoIds`, photo fetch loads all matching photos, sorts by group order then leftovers, then slices for the page — so page 1 is the start of the grouped sequence. `AlbumGallery/Layout.svelte` (`albumSource: 'current'`) renders each non-empty group (title, description, photo grid) then ungrouped photos; mixed interleaved mode is ignored while groups exist. Empty groups stay hidden until they have loaded photos.
+
 ### Key documentation
 
 | Path | Contents |
@@ -99,7 +105,9 @@ Album pages return both `photos` and `videos` from `GET /api/albums/:idOrAlias/d
 | `docs/guides/LOCAL_DEVELOPMENT.md` | MongoDB setup, env vars, troubleshooting |
 | `docs/guides/STORAGE.md` | Storage provider configuration |
 | `docs/guides/WHITE_LABEL.md` | Multi-tenant / owner domain setup |
-| `docs/guides/access-control.md` | Admin/Owner/Guest permission model |
+| `docs/guides/PHOTO_GROUPS.md` | Album photo groups (admin workflow, visitor layout, API) |
+| `docs/guides/ALBUM_COLLABORATION.md` | Album activity / tasks / comments panel (defaults, Sharing matrix, moderator always-on) |
+| `docs/guides/access-control.md` | Admin/Owner/Guest permission model (includes photo-groups PUT) |
 
 ## Environment Variables
 

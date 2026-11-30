@@ -1,4 +1,4 @@
-import { page } from '$app/stores';
+import { page } from '$app/state';
 import { siteConfigData } from '$stores/siteConfig';
 import { fromStore, toStore, type Readable } from 'svelte/store';
 import type { TemplatePackId } from '$lib/template-packs/ids';
@@ -8,7 +8,6 @@ import {
 	type PageDataForPack
 } from '$lib/template-packs/resolve-visitor-pack';
 
-const pageRef = fromStore(page);
 const configRef = fromStore(siteConfigData);
 
 const activeTemplateId = $derived.by(() => {
@@ -16,9 +15,8 @@ const activeTemplateId = $derived.by(() => {
 	let pathname = '/';
 	let pageData: PageDataForPack = undefined;
 	try {
-		const p = pageRef.current;
-		pathname = p.url.pathname;
-		pageData = p.data as PageDataForPack;
+		pathname = page.url.pathname;
+		pageData = page.data as PageDataForPack;
 	} catch {
 		/* No request / component context (e.g. Vitest importing pack Login stub). */
 		return getConfiguredPackId(cfg);

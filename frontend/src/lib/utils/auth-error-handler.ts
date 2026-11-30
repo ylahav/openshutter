@@ -4,7 +4,7 @@
  * Utility functions to handle authentication errors and redirect to login
  */
 
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import { logger } from './logger';
 
 /**

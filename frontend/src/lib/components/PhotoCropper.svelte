@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 
 	export let imageUrl: string;
 	export let onCrop: (crop: { x: number; y: number; width: number; height: number }) => Promise<void>;

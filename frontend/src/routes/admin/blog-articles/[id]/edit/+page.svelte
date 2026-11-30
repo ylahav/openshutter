@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { get } from 'svelte/store';
 	import { goto } from '$app/navigation';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import MultiLangInput from '$lib/components/MultiLangInput.svelte';
 	import MultiLangHTMLEditor from '$lib/components/MultiLangHTMLEditor.svelte';
 	import { MultiLangUtils } from '$lib/utils/multiLang';
@@ -63,7 +63,7 @@
 	}
 
 	onMount(async () => {
-		articleId = $page.params.id ?? '';
+		articleId = page.params.id ?? '';
 		if (!articleId) {
 			adminToast.error({ title: 'Missing article id' });
 			loading = false;

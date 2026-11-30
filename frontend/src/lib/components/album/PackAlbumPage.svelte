@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import Layout from '$lib/page-builder/modules/AlbumGallery/Layout.svelte';
 	import { albumSlugFromRouteParams } from '$lib/utils/album-route-params';
 
-	const alias = $derived(albumSlugFromRouteParams($page.params) ?? '');
+	const alias = $derived(albumSlugFromRouteParams(page.params) ?? '');
 </script>
 
 <Layout

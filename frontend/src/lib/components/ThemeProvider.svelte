@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { get } from 'svelte/store';
 	import { themeStore, resolvedTheme, setSystemPreferenceTrackingEnabled } from '$lib/stores/theme';
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 
 	let {
 		defaultTheme = 'system',

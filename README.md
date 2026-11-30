@@ -12,7 +12,8 @@ A comprehensive photo gallery management system with multi-storage support, adva
 - **People Management**: Tag and organize photos by people with multi-language support
 - **Face Recognition**: Detect faces in photos, match them to known people, and auto-tag photos
 - **Location Management**: Geospatial location tracking with coordinates and categories
-- **Album Management**: Hierarchical albums with advanced privacy controls, drag-and-drop reordering, and accordion navigation
+- **Album Management**: Hierarchical albums with advanced privacy controls, drag-and-drop reordering, accordion navigation, and photo groups (titled sections on the public album)
+- **Photo Groups**: Group some photos on an album with a title and description; the visitor album shows groups in the defined order, then ungrouped photos
 - **Advanced Access Control**: Granular permissions for albums (public, private, user/group-specific)
 - **Owner Dashboard**: Dedicated interface for album owners to manage their collections
 - **Viewer Member Area**: Simple `/member` area for Viewer (guest) users to edit profile, preferred language, and password
@@ -262,8 +263,7 @@ For detailed deployment instructions, see [docs/guides/SERVER_DEPLOYMENT.md](doc
 │   │   │   └── i18n/        # Translation files (en.json, he.json)
 │   │   └── templates/   # Gallery templates
 │   ├── public/          # Static assets
-│   ├── svelte.config.js # SvelteKit configuration
-│   ├── vite.config.ts   # Vite configuration & API proxy
+│   ├── vite.config.ts   # Vite + SvelteKit configuration & API proxy
 │   └── package.json     # Frontend dependencies
 │
 ├── backend/             # Node.js/NestJS backend application
@@ -464,6 +464,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 - [x] **Photo Metadata Display** - Tags, people, and location shown in photo cards
 - [x] **Popup Dialogs** - Replaced browser alerts with styled confirmation and notification dialogs
 - [x] **Album Reordering** - Drag-and-drop album reordering with accordion navigation (collapsed by default)
+- [x] **Album photo groups** — on `/admin/albums/:id`, create empty titled groups, then select photos and **Add to group**; the public album page shows each group then leftover photos. API: `PUT /api/admin/albums/:id/photo-groups`. Guide: [`docs/guides/PHOTO_GROUPS.md`](docs/guides/PHOTO_GROUPS.md).
 
 ### Phase 2 (Next 6 months) *
 - [x] **Advanced search and filtering**

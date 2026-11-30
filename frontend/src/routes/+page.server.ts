@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit';
+import { BACKEND_URL } from '$app/env/private';
 import type { PageServerLoad } from './$types';
-import { env } from '$env/dynamic/private';
 import { logger } from '$lib/utils/logger';
 
 export const load: PageServerLoad = async ({ fetch, url }) => {
@@ -12,7 +12,6 @@ export const load: PageServerLoad = async ({ fetch, url }) => {
 
   // Check if we should redirect to setup page
   try {
-    const BACKEND_URL = env.BACKEND_URL || process.env.BACKEND_URL || 'http://localhost:5000';
     const response = await fetch(`${BACKEND_URL}/api/init/check-default-password`);
     
     if (response.ok) {

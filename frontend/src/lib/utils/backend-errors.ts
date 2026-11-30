@@ -1,7 +1,7 @@
 /**
  * Error classes used when the frontend proxies to the backend.
  * Kept in a separate file so errorHandler (used client-side) can import them
- * without pulling in backend-api (which uses $env/dynamic/private, server-only).
+ * without pulling in backend-api (which uses `$app/env/private`, server-only).
  */
 
 /** Thrown when the backend returns 401 Unauthorized. */

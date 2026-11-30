@@ -1,10 +1,10 @@
 <!-- Pack defaults (theme.defaults.json) + site_config overrides as CSS variables; SSR + client. -->
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { siteConfigData } from '$stores/siteConfig';
 	import { resolvedTheme } from '$lib/stores/theme';
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import type { SiteConfig } from '$lib/types/site-config';
 	import { buildGoogleFontsUrl } from '$lib/constants/google-fonts';
 	import {
@@ -25,14 +25,14 @@
 
 	const ssrCss = $derived(
 		!browser && effectiveConfig
-			? buildVisitorThemeStylesheet(effectiveConfig, $page.url.pathname, $page.data)
+			? buildVisitorThemeStylesheet(effectiveConfig, page.url.pathname, page.data)
 			: ''
 	);
 
 	const ssrFontsHref = $derived(
 		!browser && effectiveConfig
 			? buildGoogleFontsUrl(
-					visitorThemeGoogleFontFamilies(effectiveConfig, $page.url.pathname, $page.data)
+					visitorThemeGoogleFontFamilies(effectiveConfig, page.url.pathname, page.data)
 				)
 			: ''
 	);
@@ -64,7 +64,7 @@
 		const config = $siteConfigData ?? initialSiteConfig;
 		if (!config) return;
 
-		const fontFamilies = visitorThemeGoogleFontFamilies(config, $page.url.pathname, $page.data);
+		const fontFamilies = visitorThemeGoogleFontFamilies(config, page.url.pathname, page.data);
 		applyGoogleFontsLink(fontFamilies);
 
 		const existingTheme = document.getElementById('theme-custom-colors');
@@ -77,7 +77,7 @@
 		styleElement.id = 'theme-custom-colors';
 		document.head.appendChild(styleElement);
 
-		styleElement.textContent = buildVisitorThemeStylesheet(config, $page.url.pathname, $page.data);
+		styleElement.textContent = buildVisitorThemeStylesheet(config, page.url.pathname, page.data);
 	}
 
 $effect(() => { if (browser && effectiveConfig) {

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { getAlbumName } from '$lib/utils/albumUtils';
 	import { logger } from '$lib/utils/logger';
 	import { handleError, handleApiErrorResponse } from '$lib/utils/errorHandler';
@@ -62,7 +62,7 @@
 	let storageOptionsError = $state('');
 
 	onMount(async () => {
-		const parentAlbumId = $page.url.searchParams.get('parentAlbumId');
+		const parentAlbumId = page.url.searchParams.get('parentAlbumId');
 		if (parentAlbumId) {
 			formData.parentAlbumId = parentAlbumId;
 		}
@@ -119,7 +119,7 @@
 			if (result.success && result.data) {
 				storageOptions = result.data;
 				if (result.data.length > 0) {
-					const parentAlbumId = $page.url.searchParams.get('parentAlbumId');
+					const parentAlbumId = page.url.searchParams.get('parentAlbumId');
 					if (!parentAlbumId) {
 						formData.storageProvider = result.data[0].id;
 					}

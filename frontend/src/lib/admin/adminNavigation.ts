@@ -1,4 +1,4 @@
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 
 /** Full document navigation — reliable for admin when client routing leaves stale page content. */
 export function adminNavigate(href: string): void {

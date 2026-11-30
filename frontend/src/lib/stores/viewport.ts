@@ -1,5 +1,5 @@
 import { writable, derived } from 'svelte/store';
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import { resolveBreakpointForWidth, type TemplateBreakpointId } from '$lib/template/breakpoints';
 
 const initialW = browser && typeof window !== 'undefined' ? window.innerWidth : 1280;

@@ -1,0 +1,189 @@
+<script lang="ts">
+	import { currentLanguage } from '$stores/language';
+	import { MultiLangUtils } from '$utils/multiLang';
+	import MultiLangInput from '$lib/components/MultiLangInput.svelte';
+	import MultiLangHTMLEditor from '$lib/components/MultiLangHTMLEditor.svelte';
+	import { handleError, handleApiErrorResponse } from '$lib/utils/errorHandler';
+	import { adminToast } from '$lib/admin/adminToast';
+	import { adminBtnPrimarySm, adminBtnSecondary } from '$lib/admin/admin-cerberus';
+	import {
+		serializeAlbumPhotoGroups,
+		type AlbumPhotoGroup
+	} from '$lib/utils/photo-groups';
+
+	let {
+		albumId,
+		groups = [],
+		onsaved
+	}: {
+		albumId: string;
+		groups?: AlbumPhotoGroup[];
+		onsaved?: (next: AlbumPhotoGroup[]) => void;
+	} = $props();
+
+	let draft = $state<AlbumPhotoGroup[]>([]);
+	let expandedId = $state('');
+	let saving = $state(false);
+	let error = $state('');
+	let lastLoadedKey = $state('');
+
+	$effect(() => {
+		const key = JSON.stringify(serializeAlbumPhotoGroups(groups));
+		if (key === lastLoadedKey) return;
+		lastLoadedKey = key;
+		draft = serializeAlbumPhotoGroups(groups).map((g) => ({
+			...g,
+			title: typeof g.title === 'object' && g.title ? { ...g.title } : g.title || {},
+			description:
+				typeof g.description === 'object' && g.description ? { ...g.description } : g.description || {},
+			photoIds: [...(g.photoIds ?? [])],
+		}));
+	});
+
+	function newGroupId() {
+		const bytes = new Uint8Array(12);
+		if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+			crypto.getRandomValues(bytes);
+		} else {
+			for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+		}
+		return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+	}
+
+	function addGroup() {
+		const id = newGroupId();
+		draft = [
+			...draft,
+			{
+				_id: id,
+				title: { en: `Group ${draft.length + 1}` },
+				description: {},
+				photoIds: [],
+				order: draft.length,
+			},
+		];
+		expandedId = id;
+	}
+
+	function removeGroup(id: string) {
+		draft = draft.filter((g) => g._id !== id).map((g, i) => ({ ...g, order: i }));
+		if (expandedId === id) expandedId = '';
+	}
+
+	function moveGroup(index: number, dir: -1 | 1) {
+		const next = index + dir;
+		if (next < 0 || next >= draft.length) return;
+		const copy = [...draft];
+		const [row] = copy.splice(index, 1);
+		copy.splice(next, 0, row);
+		draft = copy.map((g, i) => ({ ...g, order: i }));
+	}
+
+	async function save() {
+		saving = true;
+		error = '';
+		try {
+			const payload = draft.map((g, i) => ({
+				_id: g._id,
+				title: g.title ?? {},
+				description: g.description ?? {},
+				photoIds: g.photoIds ?? [],
+				order: i,
+			}));
+			const response = await fetch(`/api/admin/albums/${albumId}/photo-groups`, {
+				method: 'PUT',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ groups: payload }),
+			});
+			if (!response.ok) await handleApiErrorResponse(response);
+			const result = await response.json();
+			const saved = serializeAlbumPhotoGroups(result?.data?.photoGroups ?? payload);
+			draft = saved;
+			lastLoadedKey = JSON.stringify(saved);
+			onsaved?.(saved);
+			adminToast.success({ title: 'Photo groups saved' });
+		} catch (err) {
+			error = handleError(err, 'Failed to save photo groups');
+		} finally {
+			saving = false;
+		}
+	}
+</script>
+
+<div class="card preset-outlined-surface-200-800 bg-surface-50-950 p-6 mb-6">
+	<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between mb-4">
+		<div>
+			<h2 class="text-2xl font-bold text-(--color-surface-950-50)">Photo groups</h2>
+			<p class="mt-1 text-sm text-(--color-surface-600-400)">
+				Create empty groups with a title and description. Grouped photos appear in the accordion
+				below. Select ungrouped photos, then use <strong>Add to group</strong>.
+			</p>
+		</div>
+		<div class="flex flex-wrap gap-2">
+			<button type="button" class={adminBtnSecondary} onclick={addGroup}>Add group</button>
+			<button type="button" class={adminBtnPrimarySm} onclick={save} disabled={saving}>
+				{saving ? 'Saving…' : 'Save groups'}
+			</button>
+		</div>
+	</div>
+
+	{#if error}
+		<p class="mb-3 text-sm text-red-700">{error}</p>
+	{/if}
+
+	{#if draft.length === 0}
+		<p class="text-sm text-(--color-surface-600-400)">No groups yet. Add a group, save it, then select photos and add them to the group.</p>
+	{:else}
+		<ol class="space-y-3">
+			{#each draft as group, index (group._id)}
+				<li class="rounded-lg border border-surface-200-800 p-3">
+					<div class="flex flex-wrap items-center gap-2">
+						<span class="tabular-nums text-xs text-(--color-surface-500-400) w-6">{index + 1}</span>
+						<button
+							type="button"
+							class="min-w-0 flex-1 text-left font-medium text-(--color-surface-900-100)"
+							onclick={() => (expandedId = expandedId === group._id ? '' : group._id)}
+						>
+							{MultiLangUtils.getTextValue(group.title, $currentLanguage) || 'Untitled group'}
+							<span class="ml-2 text-xs font-normal text-(--color-surface-500-400)">
+								{(group.photoIds ?? []).length} photo{(group.photoIds ?? []).length === 1 ? '' : 's'}
+							</span>
+						</button>
+						<button type="button" class="text-xs px-2 py-1 border border-surface-300-700 rounded" disabled={index === 0} onclick={() => moveGroup(index, -1)}>Up</button>
+						<button type="button" class="text-xs px-2 py-1 border border-surface-300-700 rounded" disabled={index === draft.length - 1} onclick={() => moveGroup(index, 1)}>Down</button>
+						<button type="button" class="text-xs px-2 py-1 border border-red-300 text-red-700 rounded" onclick={() => removeGroup(group._id)}>Remove</button>
+					</div>
+
+					{#if expandedId === group._id}
+						<div class="mt-4 space-y-4">
+							<div>
+								<span class="block text-sm font-medium mb-1">Title</span>
+								<MultiLangInput
+									value={typeof group.title === 'object' && group.title ? group.title : {}}
+									onChange={(value) => {
+										draft = draft.map((g) => (g._id === group._id ? { ...g, title: value } : g));
+									}}
+									placeholder="Group title"
+								/>
+							</div>
+							<div>
+								<span class="block text-sm font-medium mb-1">Description</span>
+								<MultiLangHTMLEditor
+									value={typeof group.description === 'object' && group.description ? group.description : {}}
+									onChange={(value) => {
+										draft = draft.map((g) => (g._id === group._id ? { ...g, description: value } : g));
+									}}
+									placeholder="Optional description"
+									height={160}
+								/>
+							</div>
+							<p class="text-sm text-(--color-surface-600-400)">
+								Photos in this group are shown in the accordion in the Photos section below.
+							</p>
+						</div>
+					{/if}
+				</li>
+			{/each}
+		</ol>
+	{/if}
+</div>

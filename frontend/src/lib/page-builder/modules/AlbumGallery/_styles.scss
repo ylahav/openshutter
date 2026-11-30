@@ -1417,7 +1417,7 @@
 
 .pb-albumCover {
 	position: relative;
-	margin-bottom: 1.5rem;
+	margin-bottom: 1rem;
 	overflow: hidden;
 	background: var(--tp-surface-1);
 	color: var(--tp-fg);
@@ -1451,8 +1451,9 @@
 	}
 
 	&--plain {
-		padding: 1.5rem 1rem 0;
+		padding: 0.5rem 0 0;
 		background: transparent;
+		margin-bottom: 1.25rem;
 	}
 
 	&__img {
@@ -1467,8 +1468,11 @@
 	&--split &__img,
 	&--stack &__img {
 		position: static;
+		width: 100%;
 		height: 100%;
-		min-height: 240px;
+		min-height: 0;
+		max-height: 28vh;
+		object-fit: cover;
 	}
 
 	&__ov {
@@ -1482,6 +1486,14 @@
 	&__stackCopy {
 		position: relative;
 		z-index: 2;
+		padding: 1.25rem 0 0.75rem;
+		@media (min-width: 640px) {
+			padding: 1.5rem 0 1rem;
+		}
+	}
+
+	&--banner &__content,
+	&--fullBleed &__content {
 		padding: 1.5rem 1.25rem 2rem;
 		@media (min-width: 640px) {
 			padding: 2rem 2rem 2.5rem;
@@ -1490,7 +1502,7 @@
 
 	&__splitMedia,
 	&__stackMedia {
-		min-height: 220px;
+		max-height: 28vh;
 		background: var(--tp-surface-2);
 		overflow: hidden;
 	}
@@ -1586,6 +1598,35 @@
 	height: 100%;
 	object-fit: cover;
 	display: block;
+}
+
+.pb-albumPhotoGroup {
+	margin-top: 0;
+	margin-bottom: 2rem;
+
+	&:first-of-type {
+		margin-top: 0;
+	}
+}
+
+.pb-albumPhotoGroup__title {
+	margin: 0 0 0.5rem;
+	font-family: var(--os-font-heading);
+	font-size: clamp(1.25rem, 2.5vw, 1.85rem);
+	font-weight: 400;
+	color: var(--tp-fg);
+}
+
+.pb-albumPhotoGroup__desc {
+	margin: 0 0 1.25rem;
+	max-width: 42rem;
+	color: var(--tp-fg-muted);
+	font-size: 0.95rem;
+	line-height: 1.6;
+
+	a {
+		color: var(--os-primary);
+	}
 }
 
 .pb-albumGallery--look-clean-white {

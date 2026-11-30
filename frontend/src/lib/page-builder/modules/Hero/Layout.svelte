@@ -1,6 +1,6 @@
 <!-- Simplified hero: background img + optional content + optional media grid/carousel. -->
 <script lang="ts">
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { onDestroy } from 'svelte';
 	import { currentLanguage } from '$stores/language';
 	import { siteConfigData } from '$stores/siteConfig';

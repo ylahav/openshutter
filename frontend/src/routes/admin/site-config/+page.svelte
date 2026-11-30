@@ -2,7 +2,7 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { get } from 'svelte/store';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import type { SiteConfig } from '$lib/types/site-config';
 	import { adminToast } from '$lib/admin/adminToast';
 	import MultiLangInput from '$lib/components/MultiLangInput.svelte';
@@ -18,7 +18,7 @@
 	import { resolveCollaborationVisibility } from '$lib/utils/collaboration-visibility';
 	import { MultiLangUtils } from '$utils/multiLang';
 	import AdminBrandingDropzone from '$lib/components/admin/AdminBrandingDropzone.svelte';
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import {
 		adminBtnPrimary,
 		adminBtnPrimarySm,
@@ -327,7 +327,7 @@
 	const seoPreviewDesc = $derived(
 		typeof seoPreviewDescRaw === 'string' ? stripHtmlForPreview(seoPreviewDescRaw) : ''
 	);
-	const seoPreviewHost = $derived($page.url.hostname || 'example.com');
+	const seoPreviewHost = $derived(page.url.hostname || 'example.com');
 
 	// Test email modal
 	let showTestMailModal = $state(false);
@@ -412,10 +412,10 @@
 
 	onMount(async () => {
 		await Promise.all([loadConfig(), loadAvailableLanguages()]);
-		const tab = get(page).url.searchParams.get('tab');
+		const tab = page.url.searchParams.get('tab');
 		if (tab === 'template') {
 			activeTab = 'basic';
-			goto('/admin/site-config', { replaceState: true });
+			goto('/admin/site-config', { replace: true });
 		} else if (tab && flattenSiteConfigTabs().some((t) => t.id === tab)) {
 			activeTab = tab;
 		}

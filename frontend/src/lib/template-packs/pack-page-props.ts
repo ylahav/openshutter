@@ -16,7 +16,7 @@ export interface PackGalleryAlbumListItem {
 	[key: string]: unknown;
 }
 
-/** Pack **Album** view loads from `$page` + API; no parent props (constraint only). */
+/** Pack **Album** view loads from `page` + API; no parent props (constraint only). */
 export type PackAlbumPageProps = Record<string, any>;
 
 export interface PackAboutPageProps {

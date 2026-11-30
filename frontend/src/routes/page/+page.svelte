@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import PageRenderer from '$lib/page-builder/PageRenderer.svelte';
 	import CmsPageTemplateSwitcher from '$lib/components/CmsPageTemplateSwitcher.svelte';
 	import { MultiLangUtils } from '$lib/utils/multiLang';

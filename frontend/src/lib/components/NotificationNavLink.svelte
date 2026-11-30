@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { get } from 'svelte/store';
 	import { auth } from '$lib/stores/auth';
 	import { t } from '$stores/i18n';

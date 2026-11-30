@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import type { LayoutData } from './$types';
 	import { siteConfig, publicSiteFavicon } from '$stores/siteConfig';
 	import { loadSession } from '$lib/stores/auth';
@@ -33,15 +33,15 @@
 			'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#4f46e5"/></svg>',
 		);
 
-	const canonicalHref = $derived(canonicalUrlFromPageUrl($page.url));
-	const noindexPanel = $derived(pathShouldNoindex($page.url.pathname));
+	const canonicalHref = $derived(canonicalUrlFromPageUrl(page.url));
+	const noindexPanel = $derived(pathShouldNoindex(page.url.pathname));
 	const faviconFromConfig = $derived(
 		$publicSiteFavicon != null && String($publicSiteFavicon).trim() !== ''
 			? String($publicSiteFavicon).trim()
 			: ''
 	);
 	const faviconHref = $derived(faviconFromConfig || DEFAULT_FAVICON);
-	const isAdminRoute = $derived($page.url.pathname.startsWith('/admin'));
+	const isAdminRoute = $derived(page.url.pathname.startsWith('/admin'));
 	const publicShellPromise = $derived(
 		isAdminRoute ? null : import('$lib/components/BodyTemplateWrapper.svelte')
 	);
@@ -49,8 +49,8 @@
 	// Client refresh + auth (site config already hydrated from layout `data` above)
 	onMount(() => {
 		// Skip re-fetch when rendering a theme preview — the SSR override must not be overwritten.
-		const isPreview = $page.url.searchParams.has('preview-theme-id');
-		if ($page.url.pathname !== '/login' && !isPreview) {
+		const isPreview = page.url.searchParams.has('preview-theme-id');
+		if (page.url.pathname !== '/login' && !isPreview) {
 			siteConfig.load().catch((err) => {
 				logger.warn('Failed to load site config:', err);
 			});

@@ -1,14 +1,14 @@
 import { json } from '@sveltejs/kit';
+import { AUTH_JWT_SECRET } from '$app/env/private';
 import type { RequestHandler } from './$types';
 import { SignJWT } from 'jose';
-import { env } from '$env/dynamic/private';
 import { backendGet, parseBackendResponse } from '$lib/utils/backend-api';
 import { logger } from '$lib/utils/logger';
 
 const JWT_TTL = 60 * 60 * 24 * 7; // 7 days
 
 function getJWTSecret(): Uint8Array {
-	const baseSecret = env.AUTH_JWT_SECRET || process.env.AUTH_JWT_SECRET || 'dev-secret-change-me-in-production';
+	const baseSecret = AUTH_JWT_SECRET || 'dev-secret-change-me-in-production';
 	return new TextEncoder().encode(baseSecret);
 }
 

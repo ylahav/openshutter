@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { browser } from '$app/environment';
-	import { page } from '$app/stores';
+	import { browser } from '$app/env';
+	import { page } from '$app/state';
 	import { currentLanguage } from '$stores/language';
 	import { MultiLangUtils } from '$lib/utils/multiLang';
 	import type { BlogArticleLayoutConfig } from './types';
@@ -16,7 +16,7 @@
 	let singleArticle = $state<ArticleRow | null>(null);
 
 	const mode = $derived(config.mode === 'single' ? 'single' : 'list');
-	const urlCategory = $derived($page.url.searchParams.get('category')?.trim() ?? '');
+	const urlCategory = $derived(page.url.searchParams.get('category')?.trim() ?? '');
 	const effectiveCategory = $derived(
 		(config.categoryAlias && config.categoryAlias.trim()) ||
 			(config.syncCategoryFromPageUrl !== false ? urlCategory : '') ||

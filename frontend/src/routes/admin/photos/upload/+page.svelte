@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { MultiLangUtils } from '$lib/utils/multiLang';
 	import { currentLanguage } from '$stores/language';
@@ -51,8 +51,8 @@
 	let folderError: string | null = $state(null);
 
 	onMount(() => {
-		albumId = $page.url.searchParams.get('albumId');
-		returnTo = $page.url.searchParams.get('returnTo');
+		albumId = page.url.searchParams.get('albumId');
+		returnTo = page.url.searchParams.get('returnTo');
 		if (albumId) {
 			fetchAlbumName();
 		}

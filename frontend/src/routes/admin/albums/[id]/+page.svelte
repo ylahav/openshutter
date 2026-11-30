@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, onDestroy } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { currentLanguage } from '$stores/language';
 	import { MultiLangUtils } from '$utils/multiLang';
@@ -17,6 +17,14 @@
 	import { adminToast } from '$lib/admin/adminToast';
 	import { adminBtnPrimarySm, adminBtnSecondary, adminRingPrimary } from '$lib/admin/admin-cerberus';
 	import type { PageData } from './$types';
+	import AlbumPhotoGroups from '$lib/admin/AlbumPhotoGroups.svelte';
+	import {
+		assignPhotosToGroup,
+		partitionPhotosByGroups,
+		removePhotosFromGroups,
+		serializeAlbumPhotoGroups,
+		type AlbumPhotoGroup
+	} from '$lib/utils/photo-groups';
 
 	let { data }: { data: PageData } = $props();
 
@@ -38,6 +46,7 @@
 		coverPhotoId?: string;
 		parentAlbumId?: string;
 		storagePath: string;
+		photoGroups?: AlbumPhotoGroup[];
 	}
 
 	interface Photo {
@@ -68,7 +77,7 @@
 		isActive?: boolean;
 	}
 
-	const albumId = $page.params.id;
+	const albumId = page.params.id;
 	/** Shared header actions (non-destructive ghost); delete uses danger variant. */
 	const btnGhost =
 		'inline-flex items-center justify-center gap-2 rounded-md border border-(--color-surface-200-700) bg-transparent px-4 py-2 text-sm font-medium text-(--color-surface-900-100) hover:bg-[color-mix(in_oklab,var(--color-surface-950)_6%,transparent)] dark:hover:bg-[color-mix(in_oklab,var(--color-surface-50)_8%,transparent)] transition-colors';
@@ -109,6 +118,8 @@
 	// Bulk operations
 	let selectedPhotoIds = $state(new Set<string>());
 	let showLocationDialog = $state(false);
+	let showAddToGroupDialog = $state(false);
+	let selectedGroupId = $state('');
 	let showMetadataDialog = $state(false);
 	let locations = $state<Location[]>([]);
 	let selectedLocationId = $state<string | null>(null);
@@ -406,6 +417,76 @@
 		showLocationDialog = true;
 		if (locations.length === 0) {
 			loadLocations();
+		}
+	}
+
+	function openAddToGroupDialog() {
+		const groups = serializeAlbumPhotoGroups(album?.photoGroups);
+		if (groups.length === 0) {
+			adminToast.info({
+				title: $t('admin.addToGroupNoneYet'),
+			});
+			return;
+		}
+		selectedGroupId = groups[0]._id;
+		showAddToGroupDialog = true;
+	}
+
+	async function persistPhotoGroups(next: AlbumPhotoGroup[], successTitle: string) {
+		if (!album) return;
+		const payload = next.map((g, i) => ({
+			_id: g._id,
+			title: g.title ?? {},
+			description: g.description ?? {},
+			photoIds: g.photoIds ?? [],
+			order: i,
+		}));
+		const response = await fetch(`/api/admin/albums/${album._id}/photo-groups`, {
+			method: 'PUT',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ groups: payload }),
+		});
+		if (!response.ok) await handleApiErrorResponse(response);
+		const result = await response.json();
+		const saved = serializeAlbumPhotoGroups(result?.data?.photoGroups ?? payload);
+		album = { ...album, photoGroups: saved };
+		adminToast.success({ title: successTitle });
+	}
+
+	async function applyAddToGroup() {
+		if (!album || !selectedGroupId || selectedPhotoIds.size === 0 || isBulkUpdating) return;
+		isBulkUpdating = true;
+		error = '';
+		try {
+			await persistPhotoGroups(
+				assignPhotosToGroup(album.photoGroups, selectedGroupId, Array.from(selectedPhotoIds)),
+				$t('admin.addToGroupSuccess'),
+			);
+			selectedPhotoIds = new Set();
+			showAddToGroupDialog = false;
+		} catch (err) {
+			error = handleError(err, $t('admin.addToGroupFailed'));
+		} finally {
+			isBulkUpdating = false;
+		}
+	}
+
+	async function ungroupPhoto(photoId: string) {
+		if (!album || isBulkUpdating) return;
+		isBulkUpdating = true;
+		error = '';
+		try {
+			await persistPhotoGroups(
+				removePhotosFromGroups(album.photoGroups, [photoId]),
+				$t('admin.removeFromGroupSuccess'),
+			);
+			const next = new Set(selectedPhotoIds);
+			next.delete(photoId);
+			selectedPhotoIds = next;
+		} catch (err) {
+			error = handleError(err, $t('admin.removeFromGroupFailed'));
+		} finally {
+			isBulkUpdating = false;
 		}
 	}
 
@@ -726,6 +807,8 @@
 	const anyPhotoProcessing = $derived(
 		photos.some((p) => p.processingStatus === 'pending' || p.processingStatus === 'processing')
 	);
+	const photoGroupLayout = $derived(partitionPhotosByGroups(photos, album?.photoGroups));
+	const hasPhotoGroups = $derived(photoGroupLayout.groups.length > 0);
 
 	/** Interval handle for the processing-status poll — clears itself when nothing is left to process. */
 	let processingPollTimer: ReturnType<typeof setInterval> | null = null;
@@ -877,6 +960,14 @@
 				</div>
 			{/if}
 
+			<AlbumPhotoGroups
+				albumId={album._id}
+				groups={album.photoGroups ?? []}
+				onsaved={(next) => {
+					album = { ...album, photoGroups: next };
+				}}
+			/>
+
 			<!-- Photos Grid -->
 			<div class="card preset-outlined-surface-200-800 bg-surface-50-950 p-6">
 				{#if anyPhotoProcessing}
@@ -939,6 +1030,14 @@
 								</button>
 								<button
 									type="button"
+									onclick={openAddToGroupDialog}
+									disabled={isBulkUpdating}
+									class={btnGhostSm + ' border-(--color-primary-300-600) bg-[color-mix(in_oklab,var(--color-surface-50)_55%,transparent)] dark:bg-[color-mix(in_oklab,var(--color-surface-950)_35%,transparent)]'}
+								>
+									{$t('admin.bulkActionAddToGroup')}
+								</button>
+								<button
+									type="button"
 									onclick={openBulkDeleteDialog}
 									disabled={isBulkUpdating || isBulkDeletingPhotos}
 									class={btnGhostDangerSm}
@@ -979,6 +1078,17 @@
 											disabled={isBulkUpdating}
 										>
 											{$t('admin.bulkUnpublishPhotos')}
+										</button>
+										<button
+											type="button"
+											class="block w-full px-3 py-2 text-left text-sm hover:bg-(--color-surface-100-900)"
+											onclick={() => {
+												(document.activeElement as HTMLElement)?.blur?.();
+												openAddToGroupDialog();
+											}}
+											disabled={isBulkUpdating}
+										>
+											{$t('admin.bulkActionAddToGroup')}
 										</button>
 										<button
 											type="button"
@@ -1050,6 +1160,118 @@
 					</div>
 				{/if}
 
+				{#snippet photoTile(photo: Photo, groupId: string | null = null)}
+					{@const photoUrl = getPhotoGridUrl(photo, '')}
+					{@const photoFallbackUrl = getPhotoFullUrl(photo, '')}
+					{@const isSelected = selectedPhotoIds.has(photo._id)}
+					{@const isProcessing = photo.processingStatus === 'pending' || photo.processingStatus === 'processing'}
+					{@const isFailed = photo.processingStatus === 'failed'}
+					<div
+						class="relative z-0 group rounded-lg {isSelected
+							? 'ring-4 ring-(--color-primary-500) ring-offset-2 ring-offset-(--color-surface-50-950)'
+							: ''}"
+					>
+						<div class="absolute top-2 left-2 z-20">
+							<input
+								type="checkbox"
+								checked={isSelected}
+								onclick={(e) => e.stopPropagation()}
+								onchange={() => togglePhotoSelection(photo._id)}
+								class="h-5 w-5 cursor-pointer rounded border-surface-300-700 bg-(--color-surface-50-950)/90 text-(--color-primary-600) accent-(--color-primary-600) focus:ring-(--color-primary-500)"
+								title={isSelected ? 'Deselect' : 'Select'}
+							/>
+						</div>
+						<div class="relative aspect-square overflow-hidden rounded-lg bg-(--color-surface-200-800)">
+							{#if isProcessing}
+								<div class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-(--color-surface-100-900) text-(--color-surface-600-400)">
+									<svg class="h-8 w-8 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+										<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+									</svg>
+									<span class="text-xs font-medium">Processing…</span>
+								</div>
+							{:else if isFailed}
+								<div class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300">
+									<svg class="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+										<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M4.93 19h14.14a2 2 0 001.72-3l-7.07-12a2 2 0 00-3.44 0l-7.07 12a2 2 0 001.72 3z" />
+									</svg>
+									<span class="text-xs font-medium">Processing failed</span>
+								</div>
+							{:else if photoUrl}
+								<img
+									src={photoUrl}
+									alt={getPhotoTitle(photo)}
+									class="relative z-0 h-full w-full object-cover"
+									loading="lazy"
+									style="image-orientation: from-image; {getPhotoRotationStyle(photo)}"
+									onerror={(e) => {
+										const target = e.currentTarget as HTMLImageElement;
+										if (
+											photoFallbackUrl &&
+											photoFallbackUrl !== photoUrl &&
+											target.src !== photoFallbackUrl
+										) {
+											target.src = photoFallbackUrl;
+											return;
+										}
+										logger.debug('Image failed to load:', photoUrl, photo);
+										target.style.display = 'none';
+									}}
+								/>
+							{:else}
+								<div class="flex h-full w-full items-center justify-center">
+									<svg class="w-12 h-12 text-(--color-surface-400-600)" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+										<path
+											stroke-linecap="round"
+											stroke-linejoin="round"
+											stroke-width="2"
+											d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+										/>
+									</svg>
+								</div>
+							{/if}
+						</div>
+						<div
+							class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-black/0 opacity-0 transition-[opacity,background-color] group-hover:pointer-events-auto group-hover:bg-black/50 group-hover:opacity-100"
+						>
+							<div class="flex flex-wrap justify-center gap-2">
+								<a
+									href="/admin/photos/{photo._id}/edit"
+									class="rounded-md border border-white/50 bg-white/10 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-sm hover:bg-white/20"
+								>
+									{$t('admin.edit')}
+								</a>
+								{#if groupId}
+									<button
+										type="button"
+										onclick={() => ungroupPhoto(photo._id)}
+										disabled={isBulkUpdating}
+										class="rounded-md border border-white/50 bg-white/10 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-sm hover:bg-white/20 disabled:opacity-50"
+									>
+										{$t('admin.removeFromGroup')}
+									</button>
+								{/if}
+								<button
+									type="button"
+									onclick={() => openPhotoDeleteDialog(photo)}
+									disabled={photoDeleteDialog.isDeleting}
+									class="rounded-md border border-red-300/80 bg-red-500/20 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-500/35 disabled:opacity-50"
+								>
+									{$t('admin.delete')}
+								</button>
+							</div>
+						</div>
+						{#if !photo.isPublished}
+							<div class="absolute top-2 right-2">
+								<span
+									class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800"
+								>
+									{$t('admin.draft')}
+								</span>
+							</div>
+						{/if}
+					</div>
+				{/snippet}
+
 				{#if photosLoading}
 					<div class="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6" role="status" aria-live="polite">
 						{#each Array(12) as _, i (i)}
@@ -1083,108 +1305,53 @@
 							</a>
 						</div>
 					</div>
-				{:else}
-					<div class="relative z-0 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
-						{#each photos as photo (photo._id)}
-							{@const photoUrl = getPhotoGridUrl(photo, '')}
-							{@const photoFallbackUrl = getPhotoFullUrl(photo, '')}
-							{@const isSelected = selectedPhotoIds.has(photo._id)}
-							{@const isProcessing = photo.processingStatus === 'pending' || photo.processingStatus === 'processing'}
-							{@const isFailed = photo.processingStatus === 'failed'}
-							<div
-								class="relative z-0 group rounded-lg {isSelected
-									? 'ring-4 ring-(--color-primary-500) ring-offset-2 ring-offset-(--color-surface-50-950)'
-									: ''}"
-							>
-								<div class="absolute top-2 left-2 z-20">
-									<input
-										type="checkbox"
-										checked={isSelected}
-										onclick={(e) => e.stopPropagation()}
-										onchange={() => togglePhotoSelection(photo._id)}
-										class="h-5 w-5 cursor-pointer rounded border-surface-300-700 bg-(--color-surface-50-950)/90 text-(--color-primary-600) accent-(--color-primary-600) focus:ring-(--color-primary-500)"
-										title={isSelected ? 'Deselect' : 'Select'}
-									/>
-								</div>
-								<div class="relative aspect-square overflow-hidden rounded-lg bg-(--color-surface-200-800)">
-									{#if isProcessing}
-										<div class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-(--color-surface-100-900) text-(--color-surface-600-400)">
-											<svg class="h-8 w-8 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-												<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-											</svg>
-											<span class="text-xs font-medium">Processing…</span>
-										</div>
-									{:else if isFailed}
-										<div class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-300">
-											<svg class="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-												<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01M4.93 19h14.14a2 2 0 001.72-3l-7.07-12a2 2 0 00-3.44 0l-7.07 12a2 2 0 001.72 3z" />
-											</svg>
-											<span class="text-xs font-medium">Processing failed</span>
-										</div>
-									{:else if photoUrl}
-										<img
-											src={photoUrl}
-											alt={getPhotoTitle(photo)}
-											class="relative z-0 h-full w-full object-cover"
-											loading="lazy"
-											style="image-orientation: from-image; {getPhotoRotationStyle(photo)}"
-											onerror={(e) => {
-												const target = e.currentTarget as HTMLImageElement;
-												if (
-													photoFallbackUrl &&
-													photoFallbackUrl !== photoUrl &&
-													target.src !== photoFallbackUrl
-												) {
-													target.src = photoFallbackUrl;
-													return;
-												}
-												logger.debug('Image failed to load:', photoUrl, photo);
-												target.style.display = 'none';
-											}}
-										/>
+				{:else if hasPhotoGroups}
+					<div class="space-y-4">
+						{#each photoGroupLayout.groups as section (section.group._id)}
+							<details class="rounded-lg border border-surface-200-800 bg-(--color-surface-50-950)" open>
+								<summary
+									class="cursor-pointer list-none px-4 py-3 font-medium text-(--color-surface-900-100) marker:content-none [&::-webkit-details-marker]:hidden"
+								>
+									<span class="inline-flex items-center gap-2">
+										<span class="text-(--color-surface-500-400)" aria-hidden="true">▾</span>
+										{MultiLangUtils.getTextValue(section.group.title, $currentLanguage) || $t('admin.untitledPhotoGroup')}
+										<span class="text-sm font-normal text-(--color-surface-500-400)">
+											{section.photos.length}
+											{section.photos.length === 1 ? $t('admin.photoSingular') : $t('admin.photosPlural')}
+										</span>
+									</span>
+								</summary>
+								<div class="px-4 pb-4">
+									{#if section.photos.length === 0}
+										<p class="text-sm text-(--color-surface-600-400)">{$t('admin.groupAccordionEmpty')}</p>
 									{:else}
-										<div class="flex h-full w-full items-center justify-center">
-											<svg class="w-12 h-12 text-(--color-surface-400-600)" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-												<path
-													stroke-linecap="round"
-													stroke-linejoin="round"
-													stroke-width="2"
-													d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
-												/>
-											</svg>
+										<div class="relative z-0 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
+											{#each section.photos as photo (photo._id)}
+												{@render photoTile(photo, section.group._id)}
+											{/each}
 										</div>
 									{/if}
 								</div>
-								<div
-									class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-black/0 opacity-0 transition-[opacity,background-color] group-hover:pointer-events-auto group-hover:bg-black/50 group-hover:opacity-100"
-								>
-									<div class="flex gap-2">
-										<a
-											href="/admin/photos/{photo._id}/edit"
-											class="rounded-md border border-white/50 bg-white/10 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-sm hover:bg-white/20"
-										>
-											{$t('admin.edit')}
-										</a>
-										<button
-											type="button"
-											onclick={() => openPhotoDeleteDialog(photo)}
-											disabled={photoDeleteDialog.isDeleting}
-											class="rounded-md border border-red-300/80 bg-red-500/20 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-500/35 disabled:opacity-50"
-										>
-											{$t('admin.delete')}
-										</button>
-									</div>
-								</div>
-								{#if !photo.isPublished}
-									<div class="absolute top-2 right-2">
-										<span
-											class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800"
-										>
-											{$t('admin.draft')}
-										</span>
-									</div>
-								{/if}
+							</details>
+						{/each}
+						{#if photoGroupLayout.ungrouped.length > 0}
+							<h3 class="pt-2 text-lg font-semibold text-(--color-surface-900-100)">
+								{$t('admin.ungroupedPhotos')}
+								<span class="text-sm font-normal text-(--color-surface-500-400)">
+									({photoGroupLayout.ungrouped.length})
+								</span>
+							</h3>
+							<div class="relative z-0 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
+								{#each photoGroupLayout.ungrouped as photo (photo._id)}
+									{@render photoTile(photo, null)}
+								{/each}
 							</div>
+						{/if}
+					</div>
+				{:else}
+					<div class="relative z-0 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
+						{#each photos as photo (photo._id)}
+							{@render photoTile(photo, null)}
 						{/each}
 					</div>
 				{/if}
@@ -1324,6 +1491,58 @@
 	onConfirm={confirmBulkDeletePhotos}
 />
 
+<!-- Add to photo group dialog -->
+{#if showAddToGroupDialog && album}
+	<div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+		<div class="card preset-outlined-surface-200-800 bg-surface-50-950 p-6 max-w-md w-full mx-4">
+			<h3 class="text-lg font-semibold mb-4">
+				{$t('admin.addToGroupForCount')
+					.replace('{count}', String(selectedPhotoIds.size))
+					.replace(
+						'{photosLabel}',
+						selectedPhotoIds.size === 1 ? $t('admin.photoSingular') : $t('admin.photosPlural')
+					)}
+			</h3>
+			<div class="mb-4">
+				<label for="photo-group-select" class="block text-sm font-medium text-(--color-surface-800-200) mb-2">
+					{$t('admin.selectPhotoGroup')}
+				</label>
+				<select
+					id="photo-group-select"
+					bind:value={selectedGroupId}
+					class="w-full px-3 py-2 border border-surface-300-700 rounded-md focus:outline-none focus:ring-2 focus:ring-(--color-primary-500)"
+				>
+					{#each serializeAlbumPhotoGroups(album.photoGroups) as group (group._id)}
+						<option value={group._id}>
+							{MultiLangUtils.getTextValue(group.title, $currentLanguage) || $t('admin.untitledPhotoGroup')}
+						</option>
+					{/each}
+				</select>
+				<p class="mt-2 text-xs text-(--color-surface-500-400)">{$t('admin.addToGroupHint')}</p>
+			</div>
+			<div class="flex justify-end gap-2">
+				<button
+					onclick={() => {
+						showAddToGroupDialog = false;
+					}}
+					type="button"
+					class="{adminBtnSecondary} {adminRingPrimary}"
+				>
+					{$t('admin.cancel')}
+				</button>
+				<button
+					type="button"
+					onclick={applyAddToGroup}
+					disabled={isBulkUpdating || !selectedGroupId}
+					class="{adminBtnPrimarySm} {adminRingPrimary} disabled:opacity-50"
+				>
+					{isBulkUpdating ? $t('admin.applying') : $t('admin.apply')}
+				</button>
+			</div>
+		</div>
+	</div>
+{/if}
+
 <!-- Location Selection Dialog -->
 {#if showLocationDialog}
 	<div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
@@ -1384,7 +1603,7 @@
 			<p class="text-sm text-(--color-surface-600-400) mb-4">
 				{$t('admin.setTagsDescription')}
 			</p>
-			<div class="flex-1 overflow-y-auto border border-surface-200-800 rounded-md p-3 mb-4 min-h-[200px]">
+			<div class="flex-1 overflow-y-auto border border-surface-200-800 rounded-md p-3 mb-4 min-h-50">
 				{#if tags.length === 0}
 					<p class="text-sm text-(--color-surface-600-400)">{$t('admin.loadingTags')}</p>
 				{:else}

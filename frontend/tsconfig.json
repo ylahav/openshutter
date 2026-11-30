@@ -1,5 +1,5 @@
 {
-	"extends": "./.svelte-kit/tsconfig.json",
+	"extends": "$app/tsconfig",
 	"compilerOptions": {
 		"allowJs": true,
 		"checkJs": false,
@@ -8,13 +8,29 @@
 		"resolveJsonModule": true,
 		"skipLibCheck": true,
 		"sourceMap": true,
-		"strict": true
+		"strict": true,
+		"paths": {
+			"$lib": ["./src/lib"],
+			"$lib/*": ["./src/lib/*"],
+			"$components": ["./src/lib/components"],
+			"$components/*": ["./src/lib/components/*"],
+			"$pageBuilder": ["./src/lib/page-builder"],
+			"$pageBuilder/*": ["./src/lib/page-builder/*"],
+			"$stores": ["./src/lib/stores"],
+			"$stores/*": ["./src/lib/stores/*"],
+			"$types": ["./src/lib/types"],
+			"$types/*": ["./src/lib/types/*"],
+			"$utils": ["./src/lib/utils"],
+			"$utils/*": ["./src/lib/utils/*"],
+			"$templates": ["./src/templates"],
+			"$templates/*": ["./src/templates/*"]
+		}
 	},
+	"include": ["src", "test", "*"],
 	"exclude": [
 		"src/scripts/**",
-		// Legacy/non-client storage + proxy logic is not yet type-clean.
-		// We enforce backend-dep boundaries with ESLint instead of TS exclusions for CI stability.
 		"src/services/**",
-		"src/lib/services/**"
+		"src/lib/services/**",
+		"src/service-worker"
 	]
 }

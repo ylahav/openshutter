@@ -1,10 +1,19 @@
 ## [Unreleased]
 
 ### Added
+- **Album photo groups.** On `/admin/albums/:id`, **Photo groups** creates empty titled sections (multilingual title + HTML description, Up/Down order). Select photos in the album grid, then **Add to group** (same bulk bar as Add tag / Set location) to assign them. A photo belongs to at most one group. The public album page renders each group’s title, description, and photos in that order, then leftover ungrouped photos. Videos stay ungrouped. Save is `PUT /api/admin/albums/:id/photo-groups` (`AdminOrOwnerGuard`). `GET /api/albums/:idOrAlias/data` includes `photoGroups`; when any group has photos, that fetch sorts photos in group order before paging.
 - **Face boxes can be resized.** On photo edit (and album face review), **Adjust boxes** lets you click-hold a rectangle border and drag it: left/right edges move horizontally, top/bottom move vertically, corners move both. The updated box is saved (`POST /api/admin/face-recognition/update-face-box`).
 - **Album face review.** On `/admin/albums/:id`, **Review faces** opens a popup with the same face section as photo edit: one photo, detected boxes, auto-assigned names when known, assign/update via the dropdown, **Next** = done with that photo.
 
+### Changed
+- **SvelteKit 3 config lives in `vite.config.ts`.** `svelte.config.js` is no longer read; adapter, aliases (`$lib`, `$components`, `$pageBuilder`, …), and preprocess are passed to `sveltekit(...)`. `$app/stores` / `$app/environment` are `$app/state` / `$app/env`. Private env (`AUTH_JWT_SECRET`, `BACKEND_URL`) is declared in `frontend/src/env.ts` and imported from `$app/env/private`.
+- **Album collaboration panel documented.** Activity / Tasks / Comments under a public album default on; **Admin → Site configuration → Sharing** controls visitor vs signed-in; owners and admins always see the panel. Guide: `docs/guides/ALBUM_COLLABORATION.md`.
+
+### Removed
+- **Backend `@types/adm-zip`.** `adm-zip` 0.6 ships its own types; the DefinitelyTyped stub is deprecated.
+
 ### Fixed
+- **Album photo groups crashed GET/PUT with `Maximum call stack size exceeded`.** BSON/Mongoose `ObjectId` exposes `_id` as a getter that returns itself; `idString` followed that and recursed forever when serializing groups loaded from Mongo. Conversion now uses `toHexString` and never walks `_id` into the same object.
 - **Adjusting a face box collapsed it to a vertical line.** Drag deltas mixed viewport `clientX` with canvas-relative coordinates, so the first move jumped and crushed the width. Deltas now use `clientX`/`clientY` throughout, the box stays at least ~32 CSS pixels, and a collapsed line can be grabbed from either side to open it again.
 - **Backend `pnpm dev` crashed on Windows with `Could not load the "sharp" module using the win32-x64 runtime`.** The optional `@img/sharp-win32-x64` binary was incomplete (no `index.cjs`). It is now an optional backend dependency, and the workspace lockfile keeps Windows + Linux sharp binaries.
 - **Auto Match Faces used a too-strict cutoff.** The API treated `threshold: 0.6` as a *confidence* floor (`1 - distance >= 0.6`, i.e. distance ≤ 0.4) instead of face-api’s *distance* ceiling (`distance < 0.6`), so typical same-person distances around 0.45–0.55 were dropped. Matching now uses distance.

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { fly, fade } from 'svelte/transition';
 	import { MultiLangUtils } from '$lib/utils/multiLang';
@@ -47,11 +47,11 @@
 
 	// Preselect album from query param
 	onMount(() => {
-		const albumIdFromQuery = $page.url.searchParams.get('albumId');
+		const albumIdFromQuery = page.url.searchParams.get('albumId');
 		if (albumIdFromQuery) {
 			selectedAlbumId = albumIdFromQuery;
 		}
-		const returnToParam = $page.url.searchParams.get('returnTo');
+		const returnToParam = page.url.searchParams.get('returnTo');
 		if (returnToParam) {
 			returnTo = returnToParam;
 		}

@@ -11,6 +11,8 @@ Use these documents to **install, deploy, and run** OpenShutter — admins, owne
 | [STORAGE.md](./STORAGE.md) | Storage providers and configuration |
 | [GOOGLE_DRIVE.md](./GOOGLE_DRIVE.md) | Google Drive integration |
 | [PHOTO_UPLOAD.md](./PHOTO_UPLOAD.md) | Uploads, duplicates, bulk upload, size limits, EXIF/IPTC |
+| [PHOTO_GROUPS.md](./PHOTO_GROUPS.md) | Album photo groups: empty groups, bulk **Add to group**, visitor layout, API |
+| [ALBUM_COLLABORATION.md](./ALBUM_COLLABORATION.md) | Album activity / tasks / comments panel: why it shows, Sharing matrix, moderator always-on |
 | [translation-guide.md](./translation-guide.md) | Languages and translation keys |
 | [SECURITY.md](./SECURITY.md) | Security policy |
 | [access-control.md](./access-control.md) | Album permissions |

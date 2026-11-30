@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import type { LayoutData } from './$types';
 
 	let { data, children }: { data: LayoutData; children: import('svelte').Snippet } = $props();
 
-const path = $derived($page.url.pathname);</script>
+const path = $derived(page.url.pathname);</script>
 
 <div class="min-h-screen bg-gray-50">
 	<nav class="bg-white border-b border-gray-200">

@@ -1,11 +1,10 @@
 import { json } from '@sveltejs/kit';
+import { BACKEND_URL } from '$app/env/private';
 import type { RequestHandler } from './$types';
-import { env } from '$env/dynamic/private';
 import { logger } from '$lib/utils/logger';
 import { parseError } from '$lib/utils/errorHandler';
 import { requireAdminOrOwner } from '$lib/server/admin-access';
 
-const BACKEND_URL = env.BACKEND_URL || process.env.BACKEND_URL || 'http://localhost:5000';
 const API_BASE = `${BACKEND_URL}/api`;
 
 /** NestJS HTTP exceptions use `message` for detail and `error` for the generic phrase (e.g. "Bad Request"). */

@@ -30,6 +30,14 @@ export interface Album {
   coverPhotoId?: string
   /** Optional visitor presentation look (overrides theme/pack default). */
   lookId?: string | null
+  /** Ordered photo groups with titles/descriptions for visitor album pages. */
+  photoGroups?: Array<{
+    _id: string
+    title: { en?: string; he?: string } | string
+    description?: { en?: string; he?: string } | string
+    photoIds: string[]
+    order: number
+  }>
   photoCount: number
   videoCount?: number
   firstPhotoDate?: Date
@@ -122,6 +130,18 @@ export const AlbumSchema = new Schema<IAlbum>({
     type: String,
     default: null,
     trim: true
+  },
+  photoGroups: {
+    type: [
+      {
+        _id: { type: Schema.Types.ObjectId, auto: true },
+        title: { type: Schema.Types.Mixed, default: {} },
+        description: { type: Schema.Types.Mixed, default: {} },
+        photoIds: [{ type: Schema.Types.ObjectId, ref: 'Photo' }],
+        order: { type: Number, default: 0 },
+      },
+    ],
+    default: [],
   },
   photoCount: {
     type: Number,

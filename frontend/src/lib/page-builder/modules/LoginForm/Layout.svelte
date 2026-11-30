@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { get } from 'svelte/store';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { activeTemplate } from '$stores/template';
 	import { auth, loadSession } from '$lib/stores/auth';
 	import { logger } from '$lib/utils/logger';
@@ -136,7 +136,7 @@
 				: mlLineOrNull(subtitleForSwitcher as Record<string, string>, $currentLanguage)
 	);
 
-	const redirectParam = $derived(($page.url.searchParams.get('redirect') || '').trim());
+	const redirectParam = $derived((page.url.searchParams.get('redirect') || '').trim());
 	const loginBrandName = $derived(getProductName($siteConfigData ?? null, $currentLanguage));
 
 	const titleClass = $derived(hideTitleEffective ? '' : 'pb-login__title');

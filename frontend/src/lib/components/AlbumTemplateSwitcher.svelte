@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { activeTemplate } from '$stores/template';
 	import { siteConfigData } from '$stores/siteConfig';
 	import PageRenderer from '$lib/page-builder/PageRenderer.svelte';
@@ -40,12 +40,12 @@ const hasRolePageModules = $derived(Array.isArray(rolePageModules) && rolePageMo
 const albumModulesSource = $derived(pageModules.length > 0
 			? pageModules
 			: (DEFAULT_PAGE_MODULES.album.map((m) => ({ ...m })) as PageModuleData[]));
-const routeParams = $derived(($page?.params || {}) as Record<string, string | undefined>);
+const routeParams = $derived((page?.params || {}) as Record<string, string | undefined>);
 const routeAlias = $derived(
 	routeParams?.param || routeParams?.albumAlias || routeParams?.alias || null);
 const isAlbumDetailRoute = $derived((typeof routeAlias === 'string' && routeAlias.trim().length > 0) ||
-		(/^\/albums\/[^/?#]+/.test($page?.url?.pathname || '')) ||
-		(/^\/(?:album|gallery)\/[^/?#]+/i.test($page?.url?.pathname || '')));
+		(/^\/albums\/[^/?#]+/.test(page?.url?.pathname || '')) ||
+		(/^\/(?:album|gallery)\/[^/?#]+/i.test(page?.url?.pathname || '')));
 const normalizedPageModules = $derived(normalizeAlbumDetailModules(albumModulesSource, isAlbumDetailRoute));
 	const pageLayout = $derived(getEffectivePageGrid($siteConfigData?.template, 'album', $viewportWidth));
 const effectiveLayout = $derived(hasRolePageModules

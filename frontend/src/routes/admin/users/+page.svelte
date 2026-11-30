@@ -46,9 +46,8 @@
 		if (blockedFilter !== 'all') params.set('blocked', blockedFilter);
 		const query = params.toString();
 		await goto(query ? `/admin/users?${query}` : '/admin/users', {
-			keepFocus: true,
-			noScroll: true,
-			invalidateAll: true
+			reset: false,
+			refreshAll: true
 		});
 	}
 

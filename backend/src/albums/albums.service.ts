@@ -9,6 +9,7 @@ import { AlbumLeadingPhotoService } from '../services/album-leading-photo';
 import { StorageManager } from '../services/storage/manager';
 import { resolveOwnerStorageContext } from '../services/storage/owner-storage-context';
 import { normalizeAlbumLookId } from '../common/utils/album-looks';
+import { serializePhotoGroups, sortPhotoIdsByGroups } from '../common/utils/photo-groups';
 
 /** When present, used to include private albums the user is allowed to see (creator, allowedUsers, allowedGroups).
  * If ownerSiteId is set, results must also belong to that owner (album.createdBy === ownerSiteId).
@@ -674,6 +675,8 @@ export class AlbumsService {
 
     const skip = (page - 1) * limit;
     const albumObjectId = new Types.ObjectId(albumId);
+    const photoGroups = serializePhotoGroups((album as { photoGroups?: unknown }).photoGroups);
+    const hasGroups = photoGroups.some((g) => g.photoIds.length > 0);
 
     // Album creator (owner) sees all photos including unpublished and still-processing ones;
     // other viewers only see published, fully-processed photos. Legacy docs (missing
@@ -693,17 +696,10 @@ export class AlbumsService {
     let photos: any[] = [];
     let query: any = { albumId: albumObjectId, ...publishedFilter };
     
-    // Try query with ObjectId first
-    photos = await this.photoModel
-      .find(query)
-      .sort({ uploadedAt: -1 })
-      .skip(skip)
-      .limit(limit)
-      .populate('tags')
-      .populate('people')
-      .populate('location')
-      .lean()
-      .exec();
+    // Try query with ObjectId first. When groups exist, load all then sort/slice in memory.
+    let photoQuery = this.photoModel.find(query).sort({ uploadedAt: -1 });
+    if (!hasGroups) photoQuery = photoQuery.skip(skip).limit(limit);
+    photos = await photoQuery.populate('tags').populate('people').populate('location').lean().exec();
 
     this.logger.debug(`findPhotosByAlbumId - Query with ObjectId found ${photos.length} photos`);
 
@@ -711,16 +707,9 @@ export class AlbumsService {
     if (photos.length === 0) {
       this.logger.debug('findPhotosByAlbumId - Trying query with string ID...');
       query = { albumId: albumId, ...publishedFilter };
-      photos = await this.photoModel
-        .find(query)
-        .sort({ uploadedAt: -1 })
-        .skip(skip)
-        .limit(limit)
-        .populate('tags')
-        .populate('people')
-        .populate('location')
-        .lean()
-        .exec();
+      let stringQuery = this.photoModel.find(query).sort({ uploadedAt: -1 });
+      if (!hasGroups) stringQuery = stringQuery.skip(skip).limit(limit);
+      photos = await stringQuery.populate('tags').populate('people').populate('location').lean().exec();
       
       this.logger.debug(`findPhotosByAlbumId - Query with string ID found ${photos.length} photos`);
     }
@@ -732,15 +721,14 @@ export class AlbumsService {
       const photosCollection = db.collection('photos');
       
       // Try with ObjectId
-      const nativePhotos = await photosCollection
-        .find({ 
+      let nativeCursor = photosCollection
+        .find({
           albumId: albumObjectId,
-          ...publishedFilter 
+          ...publishedFilter,
         })
-        .sort({ uploadedAt: -1 })
-        .skip(skip)
-        .limit(limit)
-        .toArray();
+        .sort({ uploadedAt: -1 });
+      if (!hasGroups) nativeCursor = nativeCursor.skip(skip).limit(limit);
+      const nativePhotos = await nativeCursor.toArray();
       
       this.logger.debug(`findPhotosByAlbumId - Native MongoDB query (ObjectId) found ${nativePhotos.length} photos`);
       
@@ -753,15 +741,14 @@ export class AlbumsService {
         }));
       } else {
         // Try with string
-        const nativePhotosString = await photosCollection
-          .find({ 
+        let nativeStringCursor = photosCollection
+          .find({
             albumId: albumId,
-            ...publishedFilter 
+            ...publishedFilter,
           })
-          .sort({ uploadedAt: -1 })
-          .skip(skip)
-          .limit(limit)
-          .toArray();
+          .sort({ uploadedAt: -1 });
+        if (!hasGroups) nativeStringCursor = nativeStringCursor.skip(skip).limit(limit);
+        const nativePhotosString = await nativeStringCursor.toArray();
         
         this.logger.debug(`findPhotosByAlbumId - Native MongoDB query (string) found ${nativePhotosString.length} photos`);
         if (nativePhotosString.length > 0) {
@@ -902,8 +889,18 @@ export class AlbumsService {
       return serialized;
     });
 
+    let pagedPhotos = serializedPhotos;
+    if (hasGroups) {
+      const idOrder = sortPhotoIdsByGroups(
+        serializedPhotos.map((p: { _id: string }) => String(p._id)),
+        photoGroups,
+      );
+      const byId = new Map(serializedPhotos.map((p: { _id: string }) => [String(p._id), p]));
+      pagedPhotos = idOrder.map((id) => byId.get(id)).filter(Boolean).slice(skip, skip + limit);
+    }
+
     return {
-      photos: serializedPhotos,
+      photos: pagedPhotos,
       pagination: {
         page,
         limit,
@@ -1102,6 +1099,7 @@ export class AlbumsService {
       parentAlbumId: album.parentAlbumId ? album.parentAlbumId.toString() : null,
       coverPhotoId: album.coverPhotoId ? (album.coverPhotoId._id ? album.coverPhotoId._id.toString() : album.coverPhotoId.toString()) : null,
       createdBy: album.createdBy ? album.createdBy.toString() : null,
+      photoGroups: serializePhotoGroups((album as { photoGroups?: unknown }).photoGroups),
     };
     
     // Debug log to see what we're returning

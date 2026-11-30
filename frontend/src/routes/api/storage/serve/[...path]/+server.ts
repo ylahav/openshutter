@@ -1,8 +1,6 @@
 import type { RequestHandler } from './$types';
-import { env } from '$env/dynamic/private';
+import { BACKEND_URL } from '$app/env/private';
 
-// Backend API base URL
-const BACKEND_URL = env.BACKEND_URL || process.env.BACKEND_URL || 'http://localhost:5000';
 
 export const GET: RequestHandler = async ({ params, request, cookies }) => {
 	let pathArray: string[] = [];

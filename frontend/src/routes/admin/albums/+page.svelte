@@ -3,7 +3,7 @@
 	import { get } from 'svelte/store';
 	import { invalidate } from '$app/navigation';
 	import { goto } from '$app/navigation';
-	import { navigating } from '$app/stores';
+	import { navigating } from '$app/state';
 	import { adminToast } from '$lib/admin/adminToast';
 	import { adminBtnPrimarySm, adminRingPrimary } from '$lib/admin/admin-cerberus';
 	import AdminConfirmDialog from '$lib/components/admin/AdminConfirmDialog.svelte';
@@ -73,9 +73,9 @@
 		isRefreshingAlbums ||
 			albums === undefined ||
 			Boolean(
-				$navigating &&
-					($navigating.to?.url.pathname === '/admin/albums' ||
-						$navigating.from?.url.pathname === '/admin/albums')
+				navigating &&
+					(navigating.to?.url.pathname === '/admin/albums' ||
+						navigating.from?.url.pathname === '/admin/albums')
 			)
 	);
 	let albumsKey = $state(0);

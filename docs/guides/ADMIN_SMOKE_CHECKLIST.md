@@ -13,7 +13,7 @@ See also: **[`ADMIN_UI_ROADMAP.md`](../archive/development/ADMIN_UI_ROADMAP.md)*
 ## 2. Waves 1–2 (core + heavy config)
 
 - [ ] **Dashboard** — cards load or show a sensible empty/error state.
-- [ ] **Albums** — list loads; open one album; optional: upload path from sidebar.
+- [ ] **Albums** — list loads; open one album; optional: upload path from sidebar; **Photo groups** card renders (add empty group / reorder / save); select photos → **Add to group**; grouped photos appear in that group’s accordion.
 - [ ] **Site config** — open a tab, save a harmless change, confirm toast.
 - [ ] **Storage** — page loads; Google Drive section does not throw if disabled.
 - [ ] **Import / backup / translations / marketplace / analytics / locations** — open each; at least one primary action renders (no blank shell).

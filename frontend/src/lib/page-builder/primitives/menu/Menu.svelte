@@ -24,7 +24,7 @@
 -->
 <script lang="ts">
 	import { t } from '$stores/i18n';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { auth } from '$lib/stores/auth';
 	import VisitorSignInLink from '$lib/components/auth/VisitorSignInLink.svelte';
 	import VisitorLogoutButton from '$lib/components/auth/VisitorLogoutButton.svelte';
@@ -140,7 +140,7 @@
 	// Check if item is active (current page)
 	function isActive(item: MenuItem): boolean {
 		if (!showActiveIndicator) return false;
-		const currentPath = $page.url.pathname;
+		const currentPath = page.url.pathname;
 		// Exact match or starts with (for nested routes)
 		return currentPath === item.href || currentPath.startsWith(item.href + '/');
 	}

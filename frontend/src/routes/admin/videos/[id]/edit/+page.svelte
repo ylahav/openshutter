@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { MultiLangUtils } from '$lib/utils/multiLang';
 	import MultiLangInput from '$lib/components/MultiLangInput.svelte';
@@ -45,7 +45,7 @@
 		lastName?: MultiLangText | string;
 	}
 
-	const videoId = $derived($page.params.id as string);
+	const videoId = $derived(page.params.id as string);
 	let video = $state<VideoDoc | null>(null);
 	let loading = $state(true);
 	let saving = $state(false);

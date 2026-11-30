@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { currentLanguage } from '$stores/language';
 	import { siteConfigData } from '$stores/siteConfig';
 	import { filterExifByDisplayFields } from '$lib/constants/exif-fields';
@@ -182,7 +182,7 @@
 		const idx = typeof current === 'number' && current >= 0 ? current : 0;
 		const hash = `#p=${idx}`;
 		if (window.location.hash !== hash) {
-			window.history.replaceState(null, '', $page.url.pathname + hash);
+			window.history.replaceState(null, '', page.url.pathname + hash);
 		}
 	});
 
@@ -1010,7 +1010,7 @@
 								<div id="lightbox-share-block" class="mt-3 scroll-mt-2">
 									<div class="text-xs font-medium opacity-70 mb-1">Share this photo</div>
 									<SocialShareButtons
-										url={typeof window !== 'undefined' ? `${window.location.origin}${$page.url.pathname}#p=${current ?? 0}` : undefined}
+										url={typeof window !== 'undefined' ? `${window.location.origin}${page.url.pathname}#p=${current ?? 0}` : undefined}
 										title={photoTitle || 'Photo'}
 										size="sm"
 									/>

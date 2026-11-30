@@ -1,13 +1,13 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
-	import { page } from '$app/stores';
+	import { browser } from '$app/env';
+	import { page } from '$app/state';
 	import { activeTemplate } from '$stores/template';
 	import { isKnownTemplatePack } from '$lib/template/packs/ids';
 	import { t } from '$stores/i18n';
 
 	let dismissed = $state(false);
 
-	const isAdmin = $derived($page.url.pathname.startsWith('/admin'));
+	const isAdmin = $derived(page.url.pathname.startsWith('/admin'));
 	const rawName = $derived(String($activeTemplate ?? '').trim());
 	const unknown = $derived(
 		browser &&

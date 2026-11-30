@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import { activeTemplate } from '$stores/template';
 	import SearchForm from '$lib/components/search/SearchForm.svelte';
 	import { searchModulesState } from '$lib/components/search/search-modules-store';

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
-	import { browser } from '$app/environment';
-	import { page } from '$app/stores';
+	import { browser } from '$app/env';
+	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { currentLanguage } from '$stores/language';
 	import { MultiLangUtils } from '$utils/multiLang';
@@ -158,7 +158,7 @@
 	
 	// Update photoId from route params reactively
 $effect(() => {
-		const id = $page.params.id || '';
+		const id = page.params.id || '';
 		if (id && id !== photoId) {
 			photoId = id;
 			// Reset loading state when navigating to a new photo
@@ -1111,7 +1111,7 @@ $effect(() => {
 		}
 		
 		// Set photoId from route params
-		const initialPhotoId = $page.params.id || '';
+		const initialPhotoId = page.params.id || '';
 		if (initialPhotoId) {
 			photoId = initialPhotoId;
 		}

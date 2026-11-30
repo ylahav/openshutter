@@ -4,7 +4,7 @@ Visitor-facing layout is driven from here: **primitives** (importable widgets), 
 
 ## Import alias
 
-**`$pageBuilder`** → `src/lib/page-builder` (see `frontend/svelte.config.js`). Example:
+**`$pageBuilder`** → `src/lib/page-builder` (see `frontend/vite.config.ts`). Example:
 
 ```ts
 import Menu from '$pageBuilder/primitives/menu/Menu.svelte';

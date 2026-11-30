@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { beforeNavigate, goto } from '$app/navigation';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { siteConfigData, siteConfig } from '$stores/siteConfig';
 	import { handleAuthError } from '$lib/utils/auth-error-handler';
 	import { logger } from '$lib/utils/logger';
@@ -107,7 +107,7 @@
 	const ADMIN_COLOR_HEX_INPUT_CLASS =
 		'input flex-1 min-w-0 bg-(--color-surface-50) text-(--color-surface-950) placeholder:text-(--color-surface-500) dark:bg-(--color-surface-900) dark:text-(--color-surface-50) dark:placeholder:text-(--color-surface-400)';
 
-	$: themeId = $page.url.searchParams.get('themeId');
+	$: themeId = page.url.searchParams.get('themeId');
 
 	// Base palette presets per doc
 	const PALETTE_PRESETS: Record<string, { colors: Record<string, string> }> = {

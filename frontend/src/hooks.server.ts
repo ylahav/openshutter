@@ -1,6 +1,6 @@
 import type { Handle } from '@sveltejs/kit';
+import { AUTH_JWT_SECRET } from '$app/env/private';
 import { jwtVerify } from 'jose';
-import { env } from '$env/dynamic/private';
 import { resolveSiteContext } from '$lib/server/site-context';
 import { ownerCanAccessAdminPath } from '$lib/server/admin-access';
 import { TFJS_WASM_PUBLIC_DIR, tfjsWasmFilename } from '$lib/utils/tfjs-wasm-asset';
@@ -9,14 +9,12 @@ import { TFJS_WASM_PUBLIC_DIR, tfjsWasmFilename } from '$lib/utils/tfjs-wasm-ass
 // Frontend only uses this for UI state (showing user info)
 // Backend handles all authentication enforcement
 function getJWTSecret(): Uint8Array {
-	const baseSecret = env.AUTH_JWT_SECRET || process.env.AUTH_JWT_SECRET;
+	const baseSecret = AUTH_JWT_SECRET;
 	if (!baseSecret) {
 		throw new Error('AUTH_JWT_SECRET environment variable must be set');
 	}
 	return new TextEncoder().encode(baseSecret);
 }
-
-const JWT_SECRET = getJWTSecret();
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const path = event.url.pathname;
@@ -52,7 +50,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (token) {
 		try {
 			// Verify token for UI state only - backend handles auth enforcement
-			const { payload } = await jwtVerify(token, JWT_SECRET);
+			const { payload } = await jwtVerify(token, getJWTSecret());
 			event.locals.user = {
 				id: String(payload.sub),
 				email: String(payload.email),

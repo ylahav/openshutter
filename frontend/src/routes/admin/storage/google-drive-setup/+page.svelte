@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { page } from '$app/stores';
+	import { page } from '$app/state';
 	import { logger } from '$lib/utils/logger';
 	import { adminToast } from '$lib/admin/adminToast';
 	import {
@@ -15,7 +15,7 @@
 	let success = $state(false);
 
 	onMount(async () => {
-		const code = $page.url.searchParams.get('code');
+		const code = page.url.searchParams.get('code');
 		if (!code) {
 			setupError = 'No authorization code received';
 			adminToast.error({ title: setupError });

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { afterNavigate, goto } from '$app/navigation';
-	import { page } from '$app/stores';
-	import { browser } from '$app/environment';
+	import { page } from '$app/state';
+	import { browser } from '$app/env';
 	import { onMount } from 'svelte';
 	import { t } from '$stores/i18n';
 	import { currentLanguage } from '$stores/language';
@@ -106,7 +106,7 @@
 		loading = true;
 		loadErrored = false;
 		try {
-			const qs = $page.url.searchParams.toString();
+			const qs = page.url.searchParams.toString();
 			const url = qs ? `/api/admin/audit-logs?${qs}` : '/api/admin/audit-logs';
 			const response = await fetch(url);
 			if (!response.ok) {
@@ -131,7 +131,7 @@
 	}
 
 	function navSearchParams(): URLSearchParams {
-		return new URLSearchParams($page.url.searchParams);
+		return new URLSearchParams(page.url.searchParams);
 	}
 
 	function applyFilters() {
@@ -145,25 +145,25 @@
 		if (draftUserId) p.set('userId', draftUserId);
 		if (draftAction) p.set('action', draftAction);
 
-		goto(`?${p.toString()}`, { replaceState: true, noScroll: true });
+		goto(`?${p.toString()}`, { replace: true, reset: false });
 	}
 
 	function clearFilters() {
 		const lim = navSearchParams().get('limit') || '25';
-		goto(`?page=1&limit=${encodeURIComponent(lim)}`, { replaceState: true, noScroll: true });
+		goto(`?page=1&limit=${encodeURIComponent(lim)}`, { replace: true, reset: false });
 	}
 
 	function setLimit(next: number) {
 		const p = navSearchParams();
 		p.set('limit', String(next));
 		p.set('page', '1');
-		goto(`?${p.toString()}`, { replaceState: true, noScroll: true });
+		goto(`?${p.toString()}`, { replace: true, reset: false });
 	}
 
 	function goPage(next: number) {
 		const p = navSearchParams();
 		p.set('page', String(next));
-		goto(`?${p.toString()}`, { replaceState: true, noScroll: true });
+		goto(`?${p.toString()}`, { replace: true, reset: false });
 	}
 
 	async function downloadCsv() {
@@ -256,7 +256,7 @@ const rangeText = $derived.by(() => {
 			.replace('{total}', String(pagination.total));
 	});
 
-	const q = $derived($page.url.searchParams);
+	const q = $derived(page.url.searchParams);
 	const pageLimit = $derived(Math.min(100, Math.max(1, parseInt(q.get('limit') || '25', 10) || 25)));
 	const currentPage = $derived(Math.max(1, parseInt(q.get('page') || '1', 10) || 1));
 </script>

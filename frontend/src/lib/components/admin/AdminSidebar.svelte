@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { page } from '$app/stores';
-	import { browser } from '$app/environment';
+	import { page } from '$app/state';
+	import { browser } from '$app/env';
 	import { ADMIN_NAV_GROUPS } from '$lib/admin/admin-nav-sections';
 	import type { AdminNavItem } from '$lib/admin/admin-nav-sections';
 	import AdminNavIcon from '$lib/components/admin/AdminNavIcon.svelte';
@@ -83,7 +83,7 @@
 		return contactTotal;
 	}
 
-	const pathname = $derived($page.url.pathname);
+	const pathname = $derived(page.url.pathname);
 	const useCollapsed = $derived(collapsed);
 	const headingParts = $derived.by(() => {
 		const h = typeof heading === 'string' ? heading : '';
@@ -92,7 +92,7 @@
 		return { brand: h || 'Admin', site: '' as string };
 	});
 
-	const currentRole = $derived(($page.data as { user?: { role?: string } })?.user?.role);
+	const currentRole = $derived((page.data as { user?: { role?: string } })?.user?.role);
 	const visibleGroups = $derived(
 		ADMIN_NAV_GROUPS.map((group) => ({
 			...group,

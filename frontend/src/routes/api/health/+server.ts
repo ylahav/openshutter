@@ -1,12 +1,11 @@
 import { json } from '@sveltejs/kit';
+import { BACKEND_URL } from '$app/env/private';
 import type { RequestHandler } from './$types';
-import { env } from '$env/dynamic/private';
 import { logger } from '$lib/utils/logger';
 import { parseError } from '$lib/utils/errorHandler';
 
 export const GET: RequestHandler = async () => {
 	try {
-		const BACKEND_URL = env.BACKEND_URL || process.env.BACKEND_URL || 'http://localhost:5000';
 		const response = await fetch(`${BACKEND_URL}/api/health`);
 		
 		if (!response.ok) {
