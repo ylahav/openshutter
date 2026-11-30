@@ -66,6 +66,12 @@
 		rotation?: number;
 		/** Async processing state. Absent = 'ready' on legacy docs. */
 		processingStatus?: 'pending' | 'processing' | 'ready' | 'failed';
+		location?: string | { _id: string; name?: string | { en?: string; he?: string } } | null;
+		exif?: {
+			dateTime?: string | Date;
+			dateTimeOriginal?: string | Date;
+			dateTimeDigitized?: string | Date;
+		} | null;
 	}
 
 	interface Location {
@@ -362,6 +368,55 @@
 		} catch (err) {
 			logger.error('Failed to load locations:', err);
 		}
+	}
+
+	function photoTakenAtDate(photo: Photo): Date | null {
+		const raw =
+			photo.exif?.dateTimeOriginal ?? photo.exif?.dateTime ?? photo.exif?.dateTimeDigitized;
+		if (!raw) return null;
+		const date = new Date(raw);
+		return Number.isNaN(date.getTime()) ? null : date;
+	}
+
+	function sortPhotosByTakenAt(list: Photo[]): Photo[] {
+		return [...list].sort((a, b) => {
+			const aTime = photoTakenAtDate(a)?.getTime() ?? Number.POSITIVE_INFINITY;
+			const bTime = photoTakenAtDate(b)?.getTime() ?? Number.POSITIVE_INFINITY;
+			if (aTime !== bTime) return aTime - bTime;
+			return a._id.localeCompare(b._id);
+		});
+	}
+
+	function formatPhotoTakenAt(photo: Photo): string | null {
+		const date = photoTakenAtDate(photo);
+		if (!date) return null;
+		const datePart = date.toLocaleDateString($currentLanguage === 'he' ? 'he-IL' : 'en-US', {
+			year: 'numeric',
+			month: 'short',
+			day: 'numeric'
+		});
+		const hh = String(date.getHours()).padStart(2, '0');
+		const mm = String(date.getMinutes()).padStart(2, '0');
+		return `${datePart} ${hh}:${mm}`;
+	}
+
+	function photoLocationId(photo: Photo): string | null {
+		const loc = photo.location;
+		if (!loc) return null;
+		if (typeof loc === 'string') return loc || null;
+		return loc._id || null;
+	}
+
+	function photoLocationLabel(photo: Photo): string | null {
+		const id = photoLocationId(photo);
+		if (!id) return null;
+		const loc = locations.find((item) => item._id === id);
+		if (!loc) return $t('admin.unnamedLocation');
+		return (
+			MultiLangUtils.getTextValue(loc.name, $currentLanguage) ||
+			loc.address ||
+			$t('admin.unnamedLocation')
+		);
 	}
 
 	async function bulkUpdatePhotos(updates: {
@@ -807,7 +862,17 @@
 	const anyPhotoProcessing = $derived(
 		photos.some((p) => p.processingStatus === 'pending' || p.processingStatus === 'processing')
 	);
-	const photoGroupLayout = $derived(partitionPhotosByGroups(photos, album?.photoGroups));
+	const photosByTakenAt = $derived(sortPhotosByTakenAt(photos));
+	const photoGroupLayout = $derived.by(() => {
+		const partitioned = partitionPhotosByGroups(photos, album?.photoGroups);
+		return {
+			groups: partitioned.groups.map((section) => ({
+				...section,
+				photos: sortPhotosByTakenAt(section.photos)
+			})),
+			ungrouped: sortPhotosByTakenAt(partitioned.ungrouped)
+		};
+	});
 	const hasPhotoGroups = $derived(photoGroupLayout.groups.length > 0);
 
 	/** Interval handle for the processing-status poll — clears itself when nothing is left to process. */
@@ -829,7 +894,7 @@
 	});
 
 	onMount(async () => {
-		await Promise.all([loadAlbum(), loadPhotos(), loadVideos()]);
+		await Promise.all([loadAlbum(), loadPhotos(), loadVideos(), loadLocations()]);
 	});
 
 	onDestroy(() => {
@@ -1166,22 +1231,24 @@
 					{@const isSelected = selectedPhotoIds.has(photo._id)}
 					{@const isProcessing = photo.processingStatus === 'pending' || photo.processingStatus === 'processing'}
 					{@const isFailed = photo.processingStatus === 'failed'}
-					<div
-						class="relative z-0 group rounded-lg {isSelected
-							? 'ring-4 ring-(--color-primary-500) ring-offset-2 ring-offset-(--color-surface-50-950)'
-							: ''}"
-					>
-						<div class="absolute top-2 left-2 z-20">
-							<input
-								type="checkbox"
-								checked={isSelected}
-								onclick={(e) => e.stopPropagation()}
-								onchange={() => togglePhotoSelection(photo._id)}
-								class="h-5 w-5 cursor-pointer rounded border-surface-300-700 bg-(--color-surface-50-950)/90 text-(--color-primary-600) accent-(--color-primary-600) focus:ring-(--color-primary-500)"
-								title={isSelected ? 'Deselect' : 'Select'}
-							/>
-						</div>
-						<div class="relative aspect-square overflow-hidden rounded-lg bg-(--color-surface-200-800)">
+					{@const takenAtLabel = formatPhotoTakenAt(photo)}
+					{@const locationLabel = photoLocationLabel(photo)}
+					<div class="relative z-0 group">
+						<div
+							class="relative aspect-square overflow-hidden rounded-lg bg-(--color-surface-200-800) {isSelected
+								? 'ring-4 ring-(--color-primary-500) ring-offset-2 ring-offset-(--color-surface-50-950)'
+								: ''}"
+						>
+							<div class="absolute top-2 left-2 z-20">
+								<input
+									type="checkbox"
+									checked={isSelected}
+									onclick={(e) => e.stopPropagation()}
+									onchange={() => togglePhotoSelection(photo._id)}
+									class="h-5 w-5 cursor-pointer rounded border-surface-300-700 bg-(--color-surface-50-950)/90 text-(--color-primary-600) accent-(--color-primary-600) focus:ring-(--color-primary-500)"
+									title={isSelected ? 'Deselect' : 'Select'}
+								/>
+							</div>
 							{#if isProcessing}
 								<div class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-(--color-surface-100-900) text-(--color-surface-600-400)">
 									<svg class="h-8 w-8 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1229,46 +1296,71 @@
 									</svg>
 								</div>
 							{/if}
-						</div>
-						<div
-							class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-black/0 opacity-0 transition-[opacity,background-color] group-hover:pointer-events-auto group-hover:bg-black/50 group-hover:opacity-100"
-						>
-							<div class="flex flex-wrap justify-center gap-2">
-								<a
-									href="/admin/photos/{photo._id}/edit"
-									class="rounded-md border border-white/50 bg-white/10 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-sm hover:bg-white/20"
-								>
-									{$t('admin.edit')}
-								</a>
-								{#if groupId}
+							<div
+								class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg bg-black/0 opacity-0 transition-[opacity,background-color] group-hover:pointer-events-auto group-hover:bg-black/50 group-hover:opacity-100"
+							>
+								<div class="flex flex-wrap justify-center gap-2">
+									<a
+										href="/admin/photos/{photo._id}/edit"
+										class="rounded-md border border-white/50 bg-white/10 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-sm hover:bg-white/20"
+									>
+										{$t('admin.edit')}
+									</a>
+									{#if groupId}
+										<button
+											type="button"
+											onclick={() => ungroupPhoto(photo._id)}
+											disabled={isBulkUpdating}
+											class="rounded-md border border-white/50 bg-white/10 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-sm hover:bg-white/20 disabled:opacity-50"
+										>
+											{$t('admin.removeFromGroup')}
+										</button>
+									{/if}
 									<button
 										type="button"
-										onclick={() => ungroupPhoto(photo._id)}
-										disabled={isBulkUpdating}
-										class="rounded-md border border-white/50 bg-white/10 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-sm hover:bg-white/20 disabled:opacity-50"
+										onclick={() => openPhotoDeleteDialog(photo)}
+										disabled={photoDeleteDialog.isDeleting}
+										class="rounded-md border border-red-300/80 bg-red-500/20 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-500/35 disabled:opacity-50"
 									>
-										{$t('admin.removeFromGroup')}
+										{$t('admin.delete')}
 									</button>
-								{/if}
-								<button
-									type="button"
-									onclick={() => openPhotoDeleteDialog(photo)}
-									disabled={photoDeleteDialog.isDeleting}
-									class="rounded-md border border-red-300/80 bg-red-500/20 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-500/35 disabled:opacity-50"
-								>
-									{$t('admin.delete')}
-								</button>
+								</div>
 							</div>
+							{#if !photo.isPublished}
+								<div class="absolute top-2 right-2 z-20">
+									<span
+										class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800"
+									>
+										{$t('admin.draft')}
+									</span>
+								</div>
+							{/if}
 						</div>
-						{#if !photo.isPublished}
-							<div class="absolute top-2 right-2">
-								<span
-									class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800"
-								>
-									{$t('admin.draft')}
-								</span>
-							</div>
-						{/if}
+						<div class="mt-1.5 min-w-0 space-y-0.5 px-0.5">
+							<p
+								class="flex items-center gap-1 text-[11px] leading-tight {takenAtLabel
+									? 'text-(--color-surface-700-300)'
+									: 'text-(--color-surface-500-500)'}"
+								title={takenAtLabel || $t('admin.photoNoDateTaken')}
+							>
+								<svg class="h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+									<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+								</svg>
+								<span class="truncate">{takenAtLabel || $t('admin.photoNoDateTaken')}</span>
+							</p>
+							<p
+								class="flex items-center gap-1 text-[11px] leading-tight {locationLabel
+									? 'text-(--color-surface-700-300)'
+									: 'text-(--color-surface-500-500)'}"
+								title={locationLabel || $t('admin.noLocation')}
+							>
+								<svg class="h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+									<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+									<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+								</svg>
+								<span class="truncate">{locationLabel || $t('admin.noLocation')}</span>
+							</p>
+						</div>
 					</div>
 				{/snippet}
 
@@ -1350,7 +1442,7 @@
 					</div>
 				{:else}
 					<div class="relative z-0 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
-						{#each photos as photo (photo._id)}
+						{#each photosByTakenAt as photo (photo._id)}
 							{@render photoTile(photo, null)}
 						{/each}
 					</div>

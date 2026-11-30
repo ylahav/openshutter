@@ -1162,6 +1162,7 @@
     "selectLocation": "Select Location",
     "noLocation": "No Location",
     "unnamedLocation": "Unnamed Location",
+    "photoNoDateTaken": "No date",
     "applying": "Applying...",
     "setTagsDescription": "Select tags to assign (replaces existing tags on selected photos).",
     "loadingTags": "Loading tags...",
