@@ -275,6 +275,7 @@
     "sidebarNavAnalytics": "Analytics",
     "sidebarNavAuditLogs": "Audit log",
     "sidebarDevUiDocs": "UI docs",
+    "sidebarAppVersion": "Version {version}",
     "sidebarDashboard": "Dashboard",
     "dashboardWelcome": "Welcome back, {name}",
     "dashboardSubtitle": "Your gallery at a glance.",

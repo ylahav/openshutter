@@ -270,6 +270,7 @@ OpenShutter supports configurable EXIF display, per-photo and bulk re-extraction
 
 - **Rotate**: Photo edit → 90° CCW/CW/180°. API: `POST /api/admin/photos/:id/rotate` with `{ angle: 90 | -90 | 180 }`.
 - **Regenerate thumbnails**: Per photo or bulk; bulk may use `POST /api/admin/photos/bulk/regenerate-thumbnails-stream` (NDJSON progress).
+- **Sizes** (longest edge, aspect preserved): `micro` 80, `small` 200, `medium` 400, `large` 800, `hero` 1200. Admin and visitor **album grids** request **`large`** via `getPhotoGridUrl` (not the original file). Local storage still prefers the original when variants are missing. Tiles use `object-fit: contain` so the original width/height proportion is kept.
 
 ### Manual EXIF overrides
 
@@ -286,4 +287,4 @@ Photo edit "Override EXIF (date/camera)" or bulk "Set Metadata" — merged on sa
 
 ---
 
-*Last updated: January 2025*
+*Last updated: December 2026*

@@ -7,6 +7,7 @@
 	import AdminNavIcon from '$lib/components/admin/AdminNavIcon.svelte';
 	import { logout } from '$lib/stores/auth';
 	import { t } from '$stores/i18n';
+	import { APP_VERSION } from '$lib/app-version';
 
 	const STORAGE_KEY = 'openshutter-admin-sidebar-collapsed';
 
@@ -269,5 +270,14 @@
 			</svg>
 			<span class="truncate {useCollapsed ? 'lg:sr-only' : ''}">{$t('header.logout')}</span>
 		</button>
+		<p
+			class="px-1 pt-1 text-center text-[10px] font-medium tabular-nums tracking-wide text-(--color-surface-500-500) {useCollapsed
+				? 'lg:px-0 lg:leading-tight lg:break-all'
+				: ''}"
+			title={$t('admin.sidebarAppVersion').replace('{version}', APP_VERSION)}
+		>
+			<span class={useCollapsed ? 'lg:hidden' : ''}>{$t('admin.sidebarAppVersion').replace('{version}', APP_VERSION)}</span>
+			<span class="hidden {useCollapsed ? 'lg:inline' : ''}">{APP_VERSION}</span>
+		</p>
 	</div>
 </aside>

@@ -1,6 +1,6 @@
 {
   "name": "openshutter",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "type": "module",
   "description": "A comprehensive photo gallery management system with multi-storage support",
   "main": "index.js",
@@ -52,12 +52,12 @@
     "chart.js": "^4.6.2",
     "clsx": "^2.1.1",
     "exif-parser": "^0.1.12",
-    "jose": "^6.2.18",
-    "marked": "^18.3.0",
+    "jose": "^6.2.19",
+    "marked": "^18.4.0",
     "postcss": "^8.5.34",
     "sharp": "^0.35.6",
     "svelte-dnd-action": "^0.9.81",
-    "tailwind-merge": "^3.7.1",
+    "tailwind-merge": "^3.7.2",
     "tailwindcss": "^4.3.5",
     "yauzl": "^3.4.0"
   },

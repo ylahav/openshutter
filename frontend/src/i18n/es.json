@@ -177,6 +177,7 @@
     "sidebarNavAnalytics": "Analítica",
     "sidebarNavAuditLogs": "Registro de auditoría",
     "sidebarDevUiDocs": "Documentación UI",
+    "sidebarAppVersion": "Versión {version}",
     "sidebarDashboard": "Panel",
     "dashboardWelcome": "Bienvenido de nuevo, {name}",
     "dashboardSubtitle": "Tu galería de un vistazo.",

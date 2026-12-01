@@ -22,7 +22,7 @@ Editors (owners) can do this on albums they created. The same album detail page 
 
 `GET /api/albums/:idOrAlias/data` returns `album.photoGroups`. When any group has photos, the photo list is sorted in group order (then ungrouped), then paged — page 1 is the start of that sequence.
 
-`AlbumGallery` (`albumSource: current`) renders each non-empty group as `.pb-albumPhotoGroup`, then ungrouped photos. Mixed **interleaved** sub-album/photo mode is skipped while groups exist. Empty groups stay hidden until they have loaded photos.
+`AlbumGallery` (`albumSource: current`) renders each non-empty group as `.pb-albumPhotoGroup`, then ungrouped photos. Mixed **interleaved** sub-album/photo mode is skipped while groups exist. Empty groups stay hidden until they have loaded photos. The cover above the photos shows **Albums / parent albums** (`ancestorAlbums`), not a single back link.
 
 Groups are **not** page-builder module props. Author them on the album; the `albumView` module reads `album.photoGroups`.
 

@@ -1,11 +1,19 @@
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-01
+
 ### Added
+- **Admin sidebar shows the app version** (`1.6.0`) at the bottom of the left menu.
+- **Visitor album cover shows the parent path** (Albums / parent / …) above the title instead of a single back link.
+- **Admin album tiles show date/time and location** under each thumbnail, sorted by taken-at (oldest first, time as HH:MM).
 - **Album photo groups.** On `/admin/albums/:id`, **Photo groups** creates empty titled sections (multilingual title + HTML description, Up/Down order). Select photos in the album grid, then **Add to group** (same bulk bar as Add tag / Set location) to assign them. A photo belongs to at most one group. The public album page renders each group’s title, description, and photos in that order, then leftover ungrouped photos. Videos stay ungrouped. Save is `PUT /api/admin/albums/:id/photo-groups` (`AdminOrOwnerGuard`). `GET /api/albums/:idOrAlias/data` includes `photoGroups`; when any group has photos, that fetch sorts photos in group order before paging.
 - **Face boxes can be resized.** On photo edit (and album face review), **Adjust boxes** lets you click-hold a rectangle border and drag it: left/right edges move horizontally, top/bottom move vertically, corners move both. The updated box is saved (`POST /api/admin/face-recognition/update-face-box`).
 - **Album face review.** On `/admin/albums/:id`, **Review faces** opens a popup with the same face section as photo edit: one photo, detected boxes, auto-assigned names when known, assign/update via the dropdown, **Next** = done with that photo.
 
 ### Changed
+- **Album grids load the 800px `large` thumbnail** (admin and visitor), not the original file and not the 200px `small` variant — sharp tiles without multi‑MB CDN cache.
+- **Thumbnails keep the original width/height proportion** in admin album management and the visitor album grid (`object-fit: contain`).
+- **Photo import is per-album by basename.** Same album + same file name: identical hash is skipped; a new export (e.g. from RAW) overwrites that photo and keeps title, tags, people, and location.
 - **Disabling album collaboration hides the panel for admins too.** Uncheck **Enabled** on Comments / Tasks / Activity (**Admin → Site configuration → Sharing**) to remove Activity, Tasks, and Comments from the album page for everyone. Owners and admins still see a service when it is enabled but Visitors / Signed-in are off.
 - **SvelteKit 3 config lives in `vite.config.ts`.** `svelte.config.js` is no longer read; adapter, aliases (`$lib`, `$components`, `$pageBuilder`, …), and preprocess are passed to `sveltekit(...)`. `$app/stores` / `$app/environment` are `$app/state` / `$app/env`. Private env (`AUTH_JWT_SECRET`, `BACKEND_URL`) is declared in `frontend/src/env.ts` and imported from `$app/env/private`.
 - **Album collaboration panel documented.** Activity / Tasks / Comments under a public album default on; **Admin → Site configuration → Sharing** controls **Enabled** (everyone) and Visitors / Signed-in. Guide: `docs/guides/ALBUM_COLLABORATION.md`.

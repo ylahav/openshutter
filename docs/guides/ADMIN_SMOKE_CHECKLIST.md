@@ -7,13 +7,14 @@ See also: **[`ADMIN_UI_ROADMAP.md`](../archive/development/ADMIN_UI_ROADMAP.md)*
 ## 1. Shell and navigation
 
 - [ ] Open **`/admin`** — top bar, sidebar, and light/dark toggle render; no visitor pack header/footer.
+- [ ] Sidebar footer shows **Version 1.6.0** (from `package.json`); collapsed sidebar shows `1.6.0`.
 - [ ] Click each **sidebar** item — route loads without console errors; active state updates.
 - [ ] Trigger a **toast** (e.g. Site config → save, or Templates → create flow) — toast appears and dismisses.
 
 ## 2. Waves 1–2 (core + heavy config)
 
 - [ ] **Dashboard** — cards load or show a sensible empty/error state.
-- [ ] **Albums** — list loads; open one album; optional: upload path from sidebar; **Photo groups** card renders (add empty group / reorder / save); select photos → **Add to group**; grouped photos appear in that group’s accordion.
+- [ ] **Albums** — list loads; open one album; tiles show taken date/time (HH:MM) and location when present, native aspect (not cropped square); optional: upload path from sidebar; **Photo groups** card renders (add empty group / reorder / save); select photos → **Add to group**; grouped photos appear in that group’s accordion.
 - [ ] **Site config** — open a tab, save a harmless change, confirm toast.
 - [ ] **Storage** — page loads; Google Drive section does not throw if disabled.
 - [ ] **Import / backup / translations / marketplace / analytics / locations** — open each; at least one primary action renders (no blank shell).

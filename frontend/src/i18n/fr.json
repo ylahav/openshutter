@@ -177,6 +177,7 @@
     "sidebarNavAnalytics": "Analytique",
     "sidebarNavAuditLogs": "Journal d’audit",
     "sidebarDevUiDocs": "Doc interface",
+    "sidebarAppVersion": "Version {version}",
     "sidebarDashboard": "Tableau de bord",
     "dashboardWelcome": "Bon retour, {name}",
     "dashboardSubtitle": "Votre galerie en un coup d’œil.",

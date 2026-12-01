@@ -75,6 +75,10 @@ Verify MongoDB:
 mongosh "mongodb://localhost:27017/openshutter" --eval "db.runCommand({ ping: 1 })"
 ```
 
+## App version
+
+Semver lives in the root, `frontend/package.json`, and `backend/package.json` (keep them in sync). The admin UI reads `frontend/package.json` via `$lib/app-version` and shows **Version x.y.z** at the bottom of the left sidebar. Changelog: [`CHANGELOG.md`](../../CHANGELOG.md).
+
 ## Related docs
 
 - First-time admin: [ADMIN_SETUP.md](./ADMIN_SETUP.md)

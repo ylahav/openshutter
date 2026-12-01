@@ -274,6 +274,7 @@
     "sidebarNavAnalytics": "אנליטיקה",
     "sidebarNavAuditLogs": "יומן ביקורת",
     "sidebarDevUiDocs": "תיעוד ממשק",
+    "sidebarAppVersion": "גרסה {version}",
     "sidebarDashboard": "לוח בקרה",
     "dashboardWelcome": "ברוך שובך, {name}",
     "dashboardSubtitle": "הגלריה במבט אחד.",

@@ -2,6 +2,8 @@
 
 A comprehensive photo gallery management system with multi-storage support, advanced organization features, and beautiful presentations.
 
+**Version 1.6.0** — also shown at the bottom of the admin left sidebar. Release notes: [`CHANGELOG.md`](./CHANGELOG.md).
+
 🌐 **Live Demo**: [demo.openshutter.org](https://demo.openshutter.org)
 
 ## ✨ Features
@@ -12,7 +14,7 @@ A comprehensive photo gallery management system with multi-storage support, adva
 - **People Management**: Tag and organize photos by people with multi-language support
 - **Face Recognition**: Detect faces in photos, match them to known people, and auto-tag photos
 - **Location Management**: Geospatial location tracking with coordinates and categories
-- **Album Management**: Hierarchical albums with advanced privacy controls, drag-and-drop reordering, accordion navigation, and photo groups (titled sections on the public album)
+- **Album Management**: Hierarchical albums with advanced privacy controls, drag-and-drop reordering, accordion navigation, photo groups (titled sections on the public album), and a parent-album path above the visitor album title
 - **Photo Groups**: Group some photos on an album with a title and description; the visitor album shows groups in the defined order, then ungrouped photos
 - **Advanced Access Control**: Granular permissions for albums (public, private, user/group-specific)
 - **Owner Dashboard**: Dedicated interface for album owners to manage their collections

@@ -11,6 +11,8 @@ OpenShutter is a self-hosted photo gallery management system. The monorepo conta
 
 Database: MongoDB (default URI `mongodb://localhost:27017/openshutter`).
 
+**Version** is `package.json` (`1.6.0`) in the root, frontend, and backend packages — keep them in sync. The admin left sidebar footer shows it (`$lib/app-version` → `AdminSidebar`).
+
 ## Commands
 
 Run from the repo root unless noted.
@@ -94,6 +96,8 @@ Album pages return both `photos` and `videos` from `GET /api/albums/:idOrAlias/d
 An album can split some of its **photos** (not videos) into ordered sections with a multilingual title and HTML description. Groups live on the album document as `photoGroups[]` (`_id`, `title`, `description`, `photoIds[]`, `order`) — not on Photo. Admin UI is on `/admin/albums/:id`: **Photo groups** creates empty groups (title/description/order); select ungrouped photos and **Add to group** (bulk action, same pattern as Set location). Grouped photos render in that group’s accordion in the Photos section; leftover photos sit under **Ungrouped**. Persist with `PUT /api/admin/albums/:id/photo-groups` (`AdminOrOwnerGuard`; SvelteKit proxy `requireAdminOrOwner`). A photo may appear in at most one group (first group wins on save). Helpers: `backend/src/common/utils/photo-groups.ts`, `frontend/src/lib/utils/photo-groups.ts`. Operator guide: `docs/guides/PHOTO_GROUPS.md`.
 
 Visitor `GET /api/albums/:idOrAlias/data` returns `album.photoGroups`. When any group has `photoIds`, photo fetch loads all matching photos, sorts by group order then leftovers, then slices for the page — so page 1 is the start of the grouped sequence. `AlbumGallery/Layout.svelte` (`albumSource: 'current'`) renders each non-empty group (title, description, photo grid) then ungrouped photos; mixed interleaved mode is ignored while groups exist. Empty groups stay hidden until they have loaded photos.
+
+The album cover (`AlbumCover`) shows **Albums / parent / …** above the title (`album.ancestorAlbums` from `getAlbumData`), not a single back link. Photo tiles use `getPhotoGridUrl` — remote/CDN providers request the **large** (~800px) thumbnail, not the original and not 200px `small`; local storage still prefers the original. Grid CSS keeps native width/height (`object-fit: contain`).
 
 ### Key documentation
 
