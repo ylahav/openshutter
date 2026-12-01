@@ -14,6 +14,8 @@
 		/** Grid position (0 = first visible tile). Tune loading + priority off this. */
 		index?: number;
 		src?: string;
+		/** If the preferred `src` 404s (missing variant), swap to this once. */
+		fallbackSrc?: string;
 		alt?: string;
 		className?: string;
 		style?: string;
@@ -25,6 +27,7 @@
 	let {
 		index = 0,
 		src = '',
+		fallbackSrc = '',
 		alt = '',
 		className = '',
 		style = '',
@@ -35,15 +38,29 @@
 
 	const EAGER_COUNT = 8;
 
+	/** When equal to `src`, the preferred URL already failed and we show `fallbackSrc`. */
+	let failedSrc = $state('');
+	const displaySrc = $derived(
+		failedSrc === src && fallbackSrc && fallbackSrc !== src ? fallbackSrc : src
+	);
+
 	const loading = $derived<'eager' | 'lazy'>(index < EAGER_COUNT ? 'eager' : 'lazy');
 	const fetchPriority = $derived<'high' | 'auto' | 'low'>(
 		index < 4 ? 'high' : index < EAGER_COUNT ? 'auto' : 'low'
 	);
+
+	function handleError(e: Event) {
+		if (failedSrc !== src && fallbackSrc && fallbackSrc !== src) {
+			failedSrc = src;
+			return;
+		}
+		onerror?.(e);
+	}
 </script>
 
-{#if src}
+{#if displaySrc}
 	<img
-		{src}
+		src={displaySrc}
 		{alt}
 		class={className}
 		{style}
@@ -52,6 +69,6 @@
 		decoding="async"
 		fetchpriority={fetchPriority}
 		onload={(e) => onload?.(e)}
-		onerror={(e) => onerror?.(e)}
+		onerror={handleError}
 	/>
 {/if}

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { browser } from '$app/env';
-	import { getPhotoGridUrl } from '$lib/utils/photoUrl';
+	import { getPhotoFullUrl, getPhotoGridUrl } from '$lib/utils/photoUrl';
 	import AlbumGridImage from '$lib/components/AlbumGridImage.svelte';
 	import { layoutJustifiedRows, photoAspectRatio } from './justify-rows';
 
@@ -27,12 +27,17 @@
 
 	function thumbUrl(p: any) {
 		// Videos: use the captured poster when set; otherwise fall through to the
-		// small-tier grid URL helper (which returns '' for videos and triggers the
+		// grid URL helper (which returns '' for videos and triggers the
 		// no-image fallback in the cell).
 		if (p?.mediaType === 'video' && typeof p?.poster?.url === 'string' && p.poster.url) {
 			return p.poster.url;
 		}
 		return getPhotoGridUrl(p ?? {}, '');
+	}
+
+	function thumbFallbackUrl(p: any) {
+		if (p?.mediaType === 'video') return '';
+		return getPhotoFullUrl(p ?? {}, '');
 	}
 
 	function isVideo(p: any): boolean {
@@ -84,6 +89,7 @@
 						<AlbumGridImage
 							index={flatIndex}
 							src={thumbUrl(cell.item.photo)}
+							fallbackSrc={thumbFallbackUrl(cell.item.photo)}
 							alt=""
 							className="pb-justifyPhotoGrid__img"
 							draggable={false}

@@ -20,7 +20,9 @@
 		resolveCollaborationVisibility,
 		showCollabServiceForViewer,
 	} from '$lib/utils/collaboration-visibility';
+	import { t } from '$stores/i18n';
 	import { resolveAlbumLook, type AlbumCoverStyle } from '$lib/template/album-looks';
+	import type { AlbumPathCrumb } from '$lib/components/album/AlbumCover.svelte';
 	import { albumSlugFromRouteParams } from '$lib/utils/album-route-params';
 	import { partitionPhotosByGroups, serializeAlbumPhotoGroups } from '$lib/utils/photo-groups';
 	import { page } from '$app/state';
@@ -155,6 +157,7 @@
 	let coverImages = $state<Record<string, string>>({});
 	let lastAlbumsReloadKey = $state('');
 	let currentAlbum = $state<any>(null);
+	let albumPathCrumbs = $state<AlbumPathCrumb[]>([]);
 
 	const albumLook = $derived(
 		resolveAlbumLook({
@@ -532,7 +535,12 @@
 			: undefined;
 		const leading = byCoverId ?? photos.find((p) => p?.isLeading === true);
 		if (!leading) return '';
-		return getPhotoFullUrl(leading) || leading.coverUrl || '';
+		return (
+			getPhotoUrl(leading, { preferThumbnail: true, thumbnailSize: 'medium' }) ||
+			getPhotoFullUrl(leading) ||
+			leading.coverUrl ||
+			''
+		);
 	}
 
 	// Lightbox follows the on-page photo order (groups, then leftovers).
@@ -611,6 +619,72 @@
 		void loadAlbums();
 	});
 
+	function albumFromApi(raw: any): any | null {
+		if (!raw || typeof raw !== 'object') return null;
+		if (raw.data && typeof raw.data === 'object' && (raw.data._id || raw.data.alias)) return raw.data;
+		if (raw._id || raw.alias) return raw;
+		return null;
+	}
+
+	function parentIdOf(album: any): string {
+		const parent = album?.parentAlbumId;
+		if (!parent) return '';
+		if (typeof parent === 'string') return parent;
+		if (typeof parent === 'object' && parent._id) return String(parent._id);
+		return String(parent);
+	}
+
+	function crumbsFromAncestors(ancestors: any[]): AlbumPathCrumb[] {
+		return [
+			{ href: '/albums', label: $t('navigation.albums') },
+			...ancestors.map((p) => ({
+				href: `/albums/${encodeURIComponent(p.alias || p._id)}`,
+				label: getAlbumName(p) || p.alias || 'Album'
+			}))
+		];
+	}
+
+	let albumPathLoadId = 0;
+	async function loadAlbumPath(album: any) {
+		const loadId = ++albumPathLoadId;
+		if (!album) {
+			albumPathCrumbs = crumbsFromAncestors([]);
+			return;
+		}
+		if (Array.isArray(album.ancestorAlbums)) {
+			albumPathCrumbs = crumbsFromAncestors(album.ancestorAlbums);
+			return;
+		}
+		const parents: any[] = [];
+		const seen = new Set<string>();
+		let parentId = parentIdOf(album);
+		while (parentId && !seen.has(parentId) && parents.length < 20) {
+			seen.add(parentId);
+			try {
+				const res = await fetch(`/api/albums/${encodeURIComponent(parentId)}`, {
+					credentials: 'include'
+				});
+				if (!res.ok) break;
+				const parent = albumFromApi(await res.json().catch(() => null));
+				if (!parent) break;
+				parents.push(parent);
+				parentId = parentIdOf(parent);
+			} catch (err) {
+				logger.error('Failed to load parent album for path:', err);
+				break;
+			}
+		}
+		if (loadId !== albumPathLoadId) return;
+		albumPathCrumbs = crumbsFromAncestors(parents.reverse());
+	}
+
+	$effect(() => {
+		if (!browser) return;
+		const album = currentAlbum;
+		$currentLanguage;
+		void loadAlbumPath(album);
+	});
+
 	async function loadAlbums() {
 		const d = data as {
 			albums?: unknown;
@@ -668,6 +742,9 @@
 									: null;
 							// Keep a stable "current album" object for header rendering.
 							currentAlbum = { ...albumData.album, childAlbumCount: Array.isArray(albumData.subAlbums) ? albumData.subAlbums.length : (albumData.album as any)?.childAlbumCount };
+							if (Array.isArray((albumData.album as any)?.ancestorAlbums)) {
+								albumPathCrumbs = crumbsFromAncestors((albumData.album as any).ancestorAlbums);
+							}
 							const subAlbums = Array.isArray(albumData.subAlbums)
 								? albumData.subAlbums.map((item: any) => ({ ...item, cardType: 'subAlbum' as const }))
 								: [];
@@ -793,7 +870,7 @@
 			name: item?.title ?? item?.name ?? item?.filename ?? item?.originalName ?? 'Photo',
 			description: item?.description,
 			order: typeof item?.order === 'number' ? item.order : (typeof item?.photoOrder === 'number' ? item.photoOrder : undefined),
-			coverUrl: item?.thumbnailUrl ?? item?.previewUrl ?? item?.url ?? item?.imageUrl ?? ''
+			coverUrl: item?.thumbnailUrl || item?.previewUrl || ''
 		}));
 	}
 
@@ -918,6 +995,7 @@
 					title={showAlbumPageTitle ? currentAlbumTitleText : ''}
 					description={showAlbumPageDescription ? currentAlbumDescriptionText : ''}
 					stats={showAlbumPageStats ? currentAlbumStatsText : ''}
+					path={albumPathCrumbs}
 				/>
 				{/if}
 				{#if albumLook.showSceneNav}

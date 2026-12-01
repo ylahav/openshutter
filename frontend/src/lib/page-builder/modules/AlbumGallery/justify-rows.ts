@@ -1,13 +1,34 @@
-/** Aspect ratio width/height for justified photo rows. */
-export function photoAspectRatio(photo: {
+type PhotoSizeLike = {
 	width?: number;
 	height?: number;
-	metadata?: { width?: number; height?: number };
-}): number {
-	const w = Number(photo?.metadata?.width ?? photo?.width ?? 0);
-	const h = Number(photo?.metadata?.height ?? photo?.height ?? 0);
-	if (w > 0 && h > 0) return w / h;
-	return 1;
+	rotation?: number;
+	dimensions?: { width?: number; height?: number } | null;
+	metadata?: { width?: number; height?: number } | null;
+};
+
+/** Original pixel size after display-only rotation, if known. */
+export function photoPixelSize(photo: PhotoSizeLike | null | undefined): { width: number; height: number } | null {
+	let width = Number(photo?.dimensions?.width ?? photo?.metadata?.width ?? photo?.width ?? 0);
+	let height = Number(photo?.dimensions?.height ?? photo?.metadata?.height ?? photo?.height ?? 0);
+	if (photo?.rotation === 90 || photo?.rotation === -90) {
+		const swapped = width;
+		width = height;
+		height = swapped;
+	}
+	if (!(width > 0 && height > 0)) return null;
+	return { width, height };
+}
+
+/** CSS `aspect-ratio` value, or empty when dimensions are unknown. */
+export function photoAspectRatioCss(photo: PhotoSizeLike | null | undefined): string {
+	const size = photoPixelSize(photo);
+	return size ? `${size.width} / ${size.height}` : '';
+}
+
+/** Aspect ratio width/height for justified photo rows. */
+export function photoAspectRatio(photo: PhotoSizeLike): number {
+	const size = photoPixelSize(photo);
+	return size ? size.width / size.height : 1;
 }
 
 export type JustifiedCell<T> = { item: T; widthPx: number; heightPx: number };

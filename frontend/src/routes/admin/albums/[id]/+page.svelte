@@ -72,6 +72,8 @@
 			dateTimeOriginal?: string | Date;
 			dateTimeDigitized?: string | Date;
 		} | null;
+		dimensions?: { width?: number; height?: number } | null;
+		metadata?: { width?: number; height?: number } | null;
 	}
 
 	interface Location {
@@ -385,6 +387,18 @@
 			if (aTime !== bTime) return aTime - bTime;
 			return a._id.localeCompare(b._id);
 		});
+	}
+
+	function photoTileAspectRatio(photo: Photo): string | null {
+		let width = Number(photo.dimensions?.width || photo.metadata?.width || 0);
+		let height = Number(photo.dimensions?.height || photo.metadata?.height || 0);
+		if (photo.rotation === 90 || photo.rotation === -90) {
+			const swapped = width;
+			width = height;
+			height = swapped;
+		}
+		if (!(width > 0 && height > 0)) return null;
+		return `${width} / ${height}`;
 	}
 
 	function formatPhotoTakenAt(photo: Photo): string | null {
@@ -1233,11 +1247,15 @@
 					{@const isFailed = photo.processingStatus === 'failed'}
 					{@const takenAtLabel = formatPhotoTakenAt(photo)}
 					{@const locationLabel = photoLocationLabel(photo)}
+					{@const tileAspect = photoTileAspectRatio(photo)}
 					<div class="relative z-0 group">
 						<div
-							class="relative aspect-square overflow-hidden rounded-lg bg-(--color-surface-200-800) {isSelected
+							class="relative overflow-hidden rounded-lg bg-(--color-surface-200-800) {tileAspect
+								? ''
+								: 'aspect-square'} {isSelected
 								? 'ring-4 ring-(--color-primary-500) ring-offset-2 ring-offset-(--color-surface-50-950)'
 								: ''}"
+							style={tileAspect ? `aspect-ratio: ${tileAspect}` : ''}
 						>
 							<div class="absolute top-2 left-2 z-20">
 								<input
@@ -1267,7 +1285,7 @@
 								<img
 									src={photoUrl}
 									alt={getPhotoTitle(photo)}
-									class="relative z-0 h-full w-full object-cover"
+									class="relative z-0 h-full w-full object-contain"
 									loading="lazy"
 									style="image-orientation: from-image; {getPhotoRotationStyle(photo)}"
 									onerror={(e) => {
@@ -1417,7 +1435,7 @@
 									{#if section.photos.length === 0}
 										<p class="text-sm text-(--color-surface-600-400)">{$t('admin.groupAccordionEmpty')}</p>
 									{:else}
-										<div class="relative z-0 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
+										<div class="relative z-0 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 items-start gap-4">
 											{#each section.photos as photo (photo._id)}
 												{@render photoTile(photo, section.group._id)}
 											{/each}
@@ -1433,7 +1451,7 @@
 									({photoGroupLayout.ungrouped.length})
 								</span>
 							</h3>
-							<div class="relative z-0 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
+							<div class="relative z-0 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 items-start gap-4">
 								{#each photoGroupLayout.ungrouped as photo (photo._id)}
 									{@render photoTile(photo, null)}
 								{/each}
@@ -1441,7 +1459,7 @@
 						{/if}
 					</div>
 				{:else}
-					<div class="relative z-0 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-4">
+					<div class="relative z-0 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 items-start gap-4">
 						{#each photosByTakenAt as photo (photo._id)}
 							{@render photoTile(photo, null)}
 						{/each}

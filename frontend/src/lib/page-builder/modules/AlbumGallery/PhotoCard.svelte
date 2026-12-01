@@ -1,8 +1,9 @@
 <script lang="ts">
 	import { currentLanguage } from '$stores/language';
 	import { MultiLangUtils } from '$lib/utils/multiLang';
-	import { getPhotoGridUrl } from '$lib/utils/photoUrl';
+	import { getPhotoFullUrl, getPhotoGridUrl } from '$lib/utils/photoUrl';
 	import AlbumGridImage from '$lib/components/AlbumGridImage.svelte';
+	import { photoAspectRatioCss } from './justify-rows';
 
 	let {
 		photo,
@@ -65,13 +66,16 @@
 	const photoUrl = $derived(
 		isVideo
 			? ((typeof photo?.coverUrl === 'string' && photo.coverUrl) || '')
-			: ((typeof photo?.coverUrl === 'string' && photo.coverUrl) ||
+			: (getPhotoGridUrl(photo ?? {}, '') ||
+					(typeof photo?.coverUrl === 'string' && photo.coverUrl) ||
 					(typeof photo?.thumbnailUrl === 'string' && photo.thumbnailUrl) ||
 					(typeof photo?.previewUrl === 'string' && photo.previewUrl) ||
-					(typeof photo?.url === 'string' && photo.url) ||
-					(typeof photo?.imageUrl === 'string' && photo.imageUrl) ||
-					getPhotoGridUrl(photo ?? {}, ''))
+					'')
 	);
+	const photoFallbackUrl = $derived(isVideo ? '' : getPhotoFullUrl(photo ?? {}, ''));
+	const nativeAspectCss = $derived(isVideo ? '' : photoAspectRatioCss(photo));
+	const frameAspectClass = $derived(nativeAspectCss ? 'pb-albumGallery__aspect' : coverAspectClass);
+	const frameAspectStyle = $derived(nativeAspectCss ? `aspect-ratio: ${nativeAspectCss}` : '');
 
 	function formatDuration(seconds: unknown): string {
 		const s = Number(seconds);
@@ -111,9 +115,9 @@
 		class={`pb-photoCard pb-photoCard--tile${hasCaption && captionPlacement === 'overlay' ? ' pb-photoCard--overlayCap' : ''}${hasCaption && captionPlacement === 'below' ? ' pb-photoCard--belowCap' : ''}`}
 		aria-label={photoTitle}
 	>
-		<div class="pb-photoCard__tileFrame {coverAspectClass}">
+		<div class="pb-photoCard__tileFrame {frameAspectClass}" style={frameAspectStyle}>
 			{#if photoUrl}
-				<AlbumGridImage index={gridIndex} src={photoUrl} alt="" className="pb-photoCard__tileImg" />
+				<AlbumGridImage index={gridIndex} src={photoUrl} fallbackSrc={photoFallbackUrl} alt="" className="pb-photoCard__tileImg" />
 				{#if isVideo}
 					<div class="pb-photoCard__videoOverlay" aria-hidden="true">
 						<svg class="pb-photoCard__playIcon" viewBox="0 0 24 24">
@@ -172,7 +176,7 @@
 		aria-label={photoTitle}
 	>
 		{#if photoUrl}
-			<AlbumGridImage index={gridIndex} src={photoUrl} alt="" className="pb-photoCard__masonryImg" />
+			<AlbumGridImage index={gridIndex} src={photoUrl} fallbackSrc={photoFallbackUrl} alt="" className="pb-photoCard__masonryImg" />
 			{#if isVideo}
 				<div class="pb-photoCard__videoOverlay" aria-hidden="true">
 					<svg class="pb-photoCard__playIcon" viewBox="0 0 24 24">
@@ -229,11 +233,12 @@
 				{#if field === 'title' && showTitle}
 					<h3 class="pb-photoCard__title">{photoTitle}</h3>
 				{:else if field === 'cover' && showCover}
-					<div class="pb-photoCard__cover {coverAspectClass}">
+					<div class="pb-photoCard__cover {frameAspectClass}" style={frameAspectStyle}>
 						{#if photoUrl}
 							<AlbumGridImage
 							index={gridIndex}
 							src={photoUrl}
+							fallbackSrc={photoFallbackUrl}
 							alt={photoTitle}
 							className="pb-photoCard__coverImage"
 						/>

@@ -95,25 +95,14 @@ Upload all photos from a local folder on your computer in a single operation.
 
 OpenShutter automatically detects duplicate photos using multiple methods:
 
-### 1. Hash-Based Detection (Primary)
-- Uses SHA-256 hash of file contents
-- Most reliable method for detecting identical files
-- Works even if filenames differ
+### Same album + same base name
 
-### 2. Filename + Size Detection (Fallback)
-- Checks `originalFilename` and file size
-- Useful when hash is not available
-- Less reliable but faster
+Duplicate detection is **per album** and keyed on **original filename** (basename, case-insensitive).
 
-### 3. Album-Specific Detection (Optional)
-- Checks for duplicates within the same album
-- Prevents duplicate uploads to specific albums
+- **Identical bytes** (same SHA-256 hash) → skipped
+- **New version** (same name, different hash — e.g. re-exported from RAW) → **overwrites** the existing photo. Title, tags, people, location, and album grouping are kept; file, EXIF, thumbnails, and face boxes are replaced.
 
-**Behavior**:
-- If a duplicate is detected, the upload is skipped
-- The existing photo information is returned
-- A reason is provided in the upload report
-- No error is thrown for duplicates (they're treated as skipped)
+The same filename in a different album is not a duplicate.
 
 ## Upload Reports
 

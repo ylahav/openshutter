@@ -198,6 +198,7 @@
 	&__list--grid,
 	&__list--photos {
 		display: grid;
+		align-items: start;
 		grid-template-columns: 1fr;
 		gap: var(--pb-look-gap-mobile, 1.25rem);
 		@media (min-width: 768px) {
@@ -954,7 +955,7 @@
 	.pb-photoCard__coverImage {
 		width: 100%;
 		height: 100%;
-		object-fit: cover;
+		object-fit: contain;
 	}
 	.pb-photoCard__coverFallback {
 		font-size: 1.25rem;
@@ -1014,7 +1015,7 @@
 	.pb-photoCard__tileImg {
 		width: 100%;
 		height: 100%;
-		object-fit: cover;
+		object-fit: contain;
 		display: block;
 		transition: transform 0.35s ease;
 	}
@@ -1222,7 +1223,7 @@
 	.pb-justifyPhotoGrid__img {
 		width: 100%;
 		height: 100%;
-		object-fit: cover;
+		object-fit: contain;
 		display: block;
 	}
 	.pb-justifyPhotoGrid__fallback {
@@ -1507,14 +1508,32 @@
 		overflow: hidden;
 	}
 
-	&__back {
-		display: inline-block;
-		font-size: 0.7rem;
-		letter-spacing: 0.16em;
-		text-transform: uppercase;
+	&__back,
+	&__path {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.35rem 0.45rem;
+		font-size: 0.75rem;
+		letter-spacing: 0.04em;
 		color: var(--tp-fg-muted);
-		text-decoration: none;
 		margin-bottom: 0.75rem;
+	}
+
+	&__path a,
+	&__back {
+		color: inherit;
+		text-decoration: none;
+	}
+
+	&__path a:hover {
+		color: var(--tp-fg);
+		text-decoration: underline;
+	}
+
+	&__pathSep {
+		opacity: 0.45;
+		user-select: none;
 	}
 
 	&__title {

@@ -1,13 +1,16 @@
 <script lang="ts">
 	import type { AlbumCoverStyle } from '$lib/template/album-looks';
 
+	export type AlbumPathCrumb = { href: string; label: string };
+
 	let {
 		style = 'banner',
 		imageUrl = '',
 		title = '',
 		description = '',
 		backHref = '/albums',
-		backLabel = '← albums',
+		backLabel = 'Albums',
+		path = [] as AlbumPathCrumb[],
 		stats = ''
 	}: {
 		style?: AlbumCoverStyle;
@@ -16,15 +19,28 @@
 		description?: string;
 		backHref?: string;
 		backLabel?: string;
+		path?: AlbumPathCrumb[];
 		stats?: string;
 	} = $props();
 
 	const coverClass = $derived(`pb-albumCover pb-albumCover--${style}`);
+	const crumbs = $derived(path.length > 0 ? path : [{ href: backHref, label: backLabel }]);
 </script>
+
+{#snippet albumPath()}
+	<nav class="pb-albumCover__path" aria-label="Album path">
+		{#each crumbs as crumb, i (crumb.href + crumb.label)}
+			{#if i > 0}
+				<span class="pb-albumCover__pathSep" aria-hidden="true">/</span>
+			{/if}
+			<a href={crumb.href}>{crumb.label}</a>
+		{/each}
+	</nav>
+{/snippet}
 
 {#if style === 'none'}
 	<header class="{coverClass} pb-albumCover--plain">
-		<a class="pb-albumCover__back" href={backHref}>{backLabel}</a>
+		{@render albumPath()}
 		{#if title}
 			<h1 class="pb-albumCover__title">{title}</h1>
 		{/if}
@@ -43,7 +59,7 @@
 			</div>
 		{/if}
 		<div class="pb-albumCover__splitCopy">
-			<a class="pb-albumCover__back" href={backHref}>{backLabel}</a>
+			{@render albumPath()}
 			{#if title}
 				<h1 class="pb-albumCover__title">{title}</h1>
 			{/if}
@@ -58,7 +74,7 @@
 {:else if style === 'stack'}
 	<header class={coverClass}>
 		<div class="pb-albumCover__stackCopy">
-			<a class="pb-albumCover__back" href={backHref}>{backLabel}</a>
+			{@render albumPath()}
 			{#if title}
 				<h1 class="pb-albumCover__title">{title}</h1>
 			{/if}
@@ -82,7 +98,7 @@
 		{/if}
 		<div class="pb-albumCover__ov" aria-hidden="true"></div>
 		<div class="pb-albumCover__content">
-			<a class="pb-albumCover__back" href={backHref}>{backLabel}</a>
+			{@render albumPath()}
 			{#if title}
 				<h1 class="pb-albumCover__title">{title}</h1>
 			{/if}

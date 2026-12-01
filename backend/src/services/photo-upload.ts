@@ -9,6 +9,7 @@ import { ImageCompressionService } from './image-compression'
 import { createHash } from 'crypto'
 import * as fs from 'fs/promises'
 import * as path from 'path'
+import { escapeRegex } from '../utils/regex'
 // Models imported for type references but not directly used
 // import { PhotoModel } from '../models/Photo'
 // import { AlbumModel } from '../models/Album'
@@ -72,68 +73,127 @@ export class PhotoUploadService {
     return createHash('sha256').update(fileBuffer).digest('hex')
   }
 
+  /** Match albumId stored as ObjectId or as a string. */
+  private albumIdClause(albumId?: string): Record<string, unknown> {
+    if (!albumId) return {}
+    const ids: unknown[] = [albumId]
+    if (ObjectId.isValid(albumId)) ids.push(new ObjectId(albumId))
+    return { albumId: { $in: ids } }
+  }
+
+  private originalBasename(originalFilename: string): string {
+    return path.basename(String(originalFilename || '').replace(/\\/g, '/'))
+  }
+
+  private async findInAlbumByBasename(albumId: string, originalFilename: string): Promise<any | null> {
+    const db = mongoose.connection.db
+    if (!db) return null
+    const base = this.originalBasename(originalFilename)
+    if (!base) return null
+    return db.collection('photos').findOne({
+      ...this.albumIdClause(albumId),
+      originalFilename: { $regex: `^${escapeRegex(base)}$`, $options: 'i' },
+    })
+  }
+
   /**
-   * Check if photo already exists by hash or filename+size
+   * Same album + same original filename.
+   * Identical bytes → skip. A new export (different hash) → overwrite that photo.
    */
   async checkPhotoExists(
     fileBuffer: Buffer,
     originalFilename: string,
     albumId?: string
-  ): Promise<{ exists: boolean; existingPhoto?: any; reason?: string }> {
+  ): Promise<{ exists: boolean; existingPhoto?: any; reason?: string; shouldReplace?: boolean }> {
     try {
       const db = mongoose.connection.db
       if (!db) {
         return { exists: false }
       }
 
-      const photosCollection = db.collection('photos')
       const hash = this.calculateHash(fileBuffer)
-      const fileSize = fileBuffer.length
 
-      // Check by hash first (most reliable)
-      const existingByHash = await photosCollection.findOne({ hash })
+      if (albumId) {
+        const existing = await this.findInAlbumByBasename(albumId, originalFilename)
+        if (!existing) return { exists: false }
+        if (existing.hash && existing.hash === hash) {
+          return {
+            exists: true,
+            existingPhoto: existing,
+            reason: 'Photo with same hash already exists',
+          }
+        }
+        return {
+          exists: true,
+          existingPhoto: existing,
+          shouldReplace: true,
+          reason: 'Newer version of existing photo',
+        }
+      }
+
+      const existingByHash = await db.collection('photos').findOne({ hash })
       if (existingByHash) {
         return {
           exists: true,
           existingPhoto: existingByHash,
-          reason: 'Photo with same hash already exists'
-        }
-      }
-
-      // Check by originalFilename + size (fallback)
-      const existingByFilename = await photosCollection.findOne({
-        originalFilename,
-        size: fileSize
-      })
-      if (existingByFilename) {
-        return {
-          exists: true,
-          existingPhoto: existingByFilename,
-          reason: 'Photo with same filename and size already exists'
-        }
-      }
-
-      // Optionally check within the same album
-      if (albumId) {
-        const existingInAlbum = await photosCollection.findOne({
-          albumId: new ObjectId(albumId),
-          originalFilename,
-          size: fileSize
-        })
-        if (existingInAlbum) {
-          return {
-            exists: true,
-            existingPhoto: existingInAlbum,
-            reason: 'Photo already exists in this album'
-          }
+          reason: 'Photo with same hash already exists',
         }
       }
 
       return { exists: false }
     } catch (error) {
       this.logger.error(`Error checking photo existence: ${error instanceof Error ? error.message : String(error)}`)
-      // On error, assume it doesn't exist to allow upload attempt
       return { exists: false }
+    }
+  }
+
+  private async deleteStoredPhotoFiles(existingPhoto: any): Promise<void> {
+    if (!existingPhoto?.storage?.provider || !existingPhoto.storage.path) return
+    const db = mongoose.connection.db
+    try {
+      let replaceCtx: Awaited<ReturnType<typeof resolveOwnerStorageContext>> = undefined
+      if (existingPhoto.albumId && db) {
+        try {
+          const alb = await db.collection('albums').findOne({ _id: new ObjectId(String(existingPhoto.albumId)) })
+          replaceCtx = await resolveOwnerStorageContext(
+            alb?.createdBy ? String(alb.createdBy) : undefined,
+          )
+        } catch {
+          replaceCtx = undefined
+        }
+      }
+      const storageService = await storageManager.getProvider(
+        existingPhoto.storage.provider as any,
+        replaceCtx,
+      )
+      await storageService.deleteFile(existingPhoto.storage.path)
+      if (existingPhoto.storage.thumbnails && typeof existingPhoto.storage.thumbnails === 'object') {
+        for (const [size, thumbnailUrl] of Object.entries(existingPhoto.storage.thumbnails)) {
+          try {
+            const thumbnailPath = extractStorageServePath(thumbnailUrl as string)
+            if (thumbnailPath && thumbnailPath !== existingPhoto.storage.path) {
+              await storageService.deleteFile(thumbnailPath)
+            }
+          } catch (thumbError) {
+            this.logger.warn(`PhotoUploadService: Failed to delete ${size} thumbnail:`, thumbError)
+          }
+        }
+      }
+      if (existingPhoto.storage.thumbnailPath) {
+        const thumbPath = extractStorageServePath(existingPhoto.storage.thumbnailPath)
+        if (thumbPath && thumbPath !== existingPhoto.storage.path) {
+          const alreadyDeleted =
+            existingPhoto.storage.thumbnails &&
+            Object.values(existingPhoto.storage.thumbnails).some((url) => {
+              return extractStorageServePath(url as string) === thumbPath
+            })
+          if (!alreadyDeleted) {
+            await storageService.deleteFile(thumbPath)
+          }
+        }
+      }
+    } catch (storageError) {
+      this.logger.error(`PhotoUploadService: Failed to delete old photo files from storage:`, storageError)
     }
   }
 
@@ -166,10 +226,18 @@ export class PhotoUploadService {
     const db = mongoose.connection.db
     if (!db) return { supported: false, reason: 'Database connection not established' }
 
-    // Dedupe by hash before we even talk to storage.
-    const existingByHash = await db.collection('photos').findOne({ hash: options.hash })
-    if (existingByHash) {
-      return { skipped: true, reason: 'Photo with same hash already exists' }
+    // Same album + same basename + identical bytes → skip.
+    // Same album + same basename + different hash → continue; finalize overwrites.
+    if (options.albumId) {
+      const existing = await this.findInAlbumByBasename(options.albumId, options.originalFilename)
+      if (existing?.hash && existing.hash === options.hash) {
+        return { skipped: true, reason: 'Photo with same hash already exists' }
+      }
+    } else {
+      const existingByHash = await db.collection('photos').findOne({ hash: options.hash })
+      if (existingByHash) {
+        return { skipped: true, reason: 'Photo with same hash already exists' }
+      }
     }
 
     // Resolve album + storage provider.
@@ -344,25 +412,55 @@ export class PhotoUploadService {
       }
 
       const photosCollection = db.collection('photos')
-      const insertResult = await photosCollection.insertOne(pendingDoc)
-      const savedPhoto = { _id: insertResult.insertedId, ...pendingDoc }
+      const existing =
+        options.albumId
+          ? await this.findInAlbumByBasename(options.albumId, options.originalFilename)
+          : null
 
-      // Increment album photoCount (matches uploadPhoto behavior).
-      if (options.albumId) {
-        try {
-          await db
-            .collection('albums')
-            .updateOne({ _id: new ObjectId(options.albumId) }, { $inc: { photoCount: 1 } })
-        } catch (e) {
-          this.logger.warn(
-            `Failed to update album photo count: ${e instanceof Error ? e.message : String(e)}`,
-          )
+      let savedPhoto: any
+      if (existing?._id) {
+        await this.deleteStoredPhotoFiles(existing)
+        await photosCollection.updateOne(
+          { _id: existing._id },
+          {
+            $set: {
+              filename: pendingDoc.filename,
+              originalFilename: pendingDoc.originalFilename,
+              mimeType: pendingDoc.mimeType,
+              size: pendingDoc.size,
+              dimensions: pendingDoc.dimensions,
+              storage: pendingDoc.storage,
+              hash: '',
+              processingStatus: 'pending',
+              updatedAt: now,
+            },
+            $unset: { processingError: '', faceRecognition: '', exif: '', iptcXmp: '' },
+          },
+        )
+        savedPhoto = await photosCollection.findOne({ _id: existing._id })
+        this.logger.debug(
+          `finalizePresignedUpload: replaced photo ${existing._id} with key ${options.key}`,
+        )
+      } else {
+        const insertResult = await photosCollection.insertOne(pendingDoc)
+        savedPhoto = { _id: insertResult.insertedId, ...pendingDoc }
+
+        if (options.albumId) {
+          try {
+            await db
+              .collection('albums')
+              .updateOne({ _id: new ObjectId(options.albumId) }, { $inc: { photoCount: 1 } })
+          } catch (e) {
+            this.logger.warn(
+              `Failed to update album photo count: ${e instanceof Error ? e.message : String(e)}`,
+            )
+          }
         }
-      }
 
-      this.logger.debug(
-        `finalizePresignedUpload: inserted pending photo ${savedPhoto._id} for key ${options.key}`,
-      )
+        this.logger.debug(
+          `finalizePresignedUpload: inserted pending photo ${savedPhoto._id} for key ${options.key}`,
+        )
+      }
 
       return { success: true, photo: savedPhoto }
     } catch (error) {
@@ -559,79 +657,16 @@ export class PhotoUploadService {
         options.albumId
       )
       if (existenceCheck.exists) {
-        // If replaceIfExists is true, delete old files and update the existing record
-        if (options.replaceIfExists && existenceCheck.existingPhoto) {
-          this.logger.debug(`PhotoUploadService: Photo exists, replacing files as requested: ${existenceCheck.existingPhoto._id}`)
-          
-          const existingPhoto = existenceCheck.existingPhoto
-          existingPhotoId = existingPhoto._id
-          
-          // Delete old photo files from storage (but keep the database record)
-          if (existingPhoto.storage && existingPhoto.storage.provider && existingPhoto.storage.path) {
-            try {
-              let replaceCtx: Awaited<ReturnType<typeof resolveOwnerStorageContext>> = undefined
-              if (existingPhoto.albumId) {
-                try {
-                  const alb = await db
-                    .collection('albums')
-                    .findOne({ _id: new ObjectId(existingPhoto.albumId) })
-                  replaceCtx = await resolveOwnerStorageContext(
-                    alb?.createdBy ? String(alb.createdBy) : undefined,
-                  )
-                } catch {
-                  replaceCtx = undefined
-                }
-              }
-              const storageService = await storageManager.getProvider(
-                existingPhoto.storage.provider as any,
-                replaceCtx,
-              )
-              
-              // Delete main photo file
-              await storageService.deleteFile(existingPhoto.storage.path)
-              this.logger.debug(`PhotoUploadService: Deleted old main photo file: ${existingPhoto.storage.path}`)
-              
-              // Delete thumbnails
-              if (existingPhoto.storage.thumbnails && typeof existingPhoto.storage.thumbnails === 'object') {
-                for (const [size, thumbnailUrl] of Object.entries(existingPhoto.storage.thumbnails)) {
-                  try {
-                    const thumbnailPath = extractStorageServePath(thumbnailUrl as string)
-                    if (thumbnailPath && thumbnailPath !== existingPhoto.storage.path) {
-                      await storageService.deleteFile(thumbnailPath)
-                      this.logger.debug(`PhotoUploadService: Deleted old ${size} thumbnail: ${thumbnailPath}`)
-                    }
-                  } catch (thumbError) {
-                    this.logger.warn(`PhotoUploadService: Failed to delete ${size} thumbnail:`, thumbError)
-                  }
-                }
-              }
-              
-              // Delete thumbnailPath if different
-              if (existingPhoto.storage.thumbnailPath) {
-                const thumbPath = extractStorageServePath(existingPhoto.storage.thumbnailPath)
-                if (thumbPath && thumbPath !== existingPhoto.storage.path) {
-                  const alreadyDeleted = existingPhoto.storage.thumbnails &&
-                    Object.values(existingPhoto.storage.thumbnails).some((url) => {
-                      const path = extractStorageServePath(url as string)
-                      return path === thumbPath
-                    })
-                  
-                  if (!alreadyDeleted) {
-                    await storageService.deleteFile(thumbPath)
-                    this.logger.debug(`PhotoUploadService: Deleted old thumbnailPath: ${thumbPath}`)
-                  }
-                }
-              }
-            } catch (storageError) {
-              this.logger.error(`PhotoUploadService: Failed to delete old photo files from storage:`, storageError)
-              // Continue with upload anyway - new files will overwrite references
-            }
-          }
-          
-          // Note: We keep the database record and will update it with new file references
-          // Don't delete the record or decrement album count
+        const replace =
+          Boolean(options.replaceIfExists || existenceCheck.shouldReplace) &&
+          Boolean(existenceCheck.existingPhoto)
+        if (replace) {
+          this.logger.debug(
+            `PhotoUploadService: replacing existing photo ${existenceCheck.existingPhoto._id} (${existenceCheck.reason})`,
+          )
+          existingPhotoId = existenceCheck.existingPhoto._id
+          await this.deleteStoredPhotoFiles(existenceCheck.existingPhoto)
         } else {
-          // Skip upload if replaceIfExists is false or not set
           return {
             success: false,
             skipped: true,
@@ -991,8 +1026,10 @@ export class PhotoUploadService {
               storage: photoData.storage,
               updatedAt: new Date(),
               exif: photoData.exif,
-              // Preserve: title, description, tags, uploadedBy, uploadedAt, isPublished, isLeading, albumId
+              iptcXmp: photoData.iptcXmp,
+              // Preserve: title, description, tags, people, location, uploadedBy, uploadedAt, isPublished, isLeading, albumId
             },
+            $unset: { faceRecognition: '', processingError: '' },
           },
         )
         

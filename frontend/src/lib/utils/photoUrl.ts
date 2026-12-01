@@ -51,11 +51,12 @@ export interface PhotoUrlOptions {
 	preferThumbnail?: boolean;
 	/**
 	 * Thumbnail tier hint for the picker.
-	 * - `medium` (default) — good for lightbox previews and single-column layouts
-	 * - `small` — smaller file, save bandwidth on mobile album grids
+	 * - `large` — album grids (≈800px, sharp on retina tiles)
+	 * - `medium` (default) — lightbox previews and single-column layouts
+	 * - `small` — compact UI (pickers, tiny chips)
 	 * Falls through to the next available tier when the preferred one is missing.
 	 */
-	thumbnailSize?: 'small' | 'medium';
+	thumbnailSize?: 'small' | 'medium' | 'large';
 	/** Fallback URL if no photo URL is found (default: '/placeholder.jpg') */
 	fallback?: string;
 }
@@ -206,8 +207,9 @@ function isThumbnailPath(path: string): boolean {
 
 function pickThumbnailFromMap(
 	thumbnails: Record<string, string>,
-	size: 'small' | 'medium' = 'medium'
+	size: 'small' | 'medium' | 'large' = 'medium'
 ): string | undefined {
+	const any = () => Object.values(thumbnails).find((u) => u && typeof u === 'string');
 	if (size === 'small') {
 		return (
 			thumbnails.small ||
@@ -215,16 +217,26 @@ function pickThumbnailFromMap(
 			thumbnails.large ||
 			thumbnails.hero ||
 			thumbnails.micro ||
-			Object.values(thumbnails).find((u) => u && typeof u === 'string')
+			any()
+		);
+	}
+	if (size === 'large') {
+		return (
+			thumbnails.large ||
+			thumbnails.hero ||
+			thumbnails.medium ||
+			thumbnails.small ||
+			thumbnails.micro ||
+			any()
 		);
 	}
 	return (
 		thumbnails.medium ||
-		thumbnails.small ||
 		thumbnails.large ||
 		thumbnails.hero ||
+		thumbnails.small ||
 		thumbnails.micro ||
-		Object.values(thumbnails).find((u) => u && typeof u === 'string')
+		any()
 	);
 }
 
@@ -292,9 +304,10 @@ export function getPhotoUrl(photo: PhotoLike, options: PhotoUrlOptions = {}): st
 	if (preferThumbnail && photo.storage.thumbnailPath) {
 		const fullImagePath = getFullImagePath();
 		let pathValue = photo.storage.thumbnailPath;
-		// When `small` was requested but the stored path is a medium variant, swap.
-		if (thumbnailSize === 'small' && pathValue.includes('/medium/')) {
-			pathValue = pathValue.replace('/medium/', '/small/');
+		if (thumbnailSize === 'large') {
+			pathValue = pathValue.replace('/small/', '/large/').replace('/medium/', '/large/');
+		} else if (thumbnailSize === 'medium' && pathValue.includes('/small/')) {
+			pathValue = pathValue.replace('/small/', '/medium/');
 		}
 
 		if (provider === 'google-drive' && fullImagePath && isThumbnailPath(pathValue)) {
@@ -330,24 +343,23 @@ export function getPhotoUrl(photo: PhotoLike, options: PhotoUrlOptions = {}): st
 }
 
 /**
- * Best URL for album grids / pickers: smallest available thumbnail when present,
- * else full image. Optimized for bandwidth on mobile album grids where 20-50 tiles
- * are visible at once.
+ * Best URL for album grids / pickers: large thumbnail (~800px) when present,
+ * else the next smaller tier, else full image.
+ *
+ * Local storage still prefers the original — variant files are often missing there.
+ * Remote providers (B2 / CDN) must use a generated thumbnail, not the original:
+ * falling back to the original made Cloudflare cache multi‑MB files for every tile.
+ * `small` (200px) is too soft for typical tiles; `large` stays a thumbnail.
  */
 export function getPhotoGridUrl(photo: PhotoLike, fallback: string = ''): string {
 	const full = getPhotoFullUrl(photo, '');
-	const thumb = getPhotoUrl(photo, { preferThumbnail: true, thumbnailSize: 'small', fallback: '' });
-	// Local storage: variant thumbnails are often missing — prefer the main file.
+	const thumb = getPhotoUrl(photo, { preferThumbnail: true, thumbnailSize: 'large', fallback: '' });
 	const provider = photo.storage?.provider || 'local';
 	if (provider === 'local' && full) {
 		return full;
 	}
-	if (!thumb) return full || fallback;
-	// Variant thumbnails are often missing on restored remote repos — prefer the main file.
-	if (full && full !== thumb && isThumbnailPath(thumb)) {
-		return full;
-	}
-	return thumb;
+	if (thumb) return thumb;
+	return full || fallback;
 }
 
 /**

@@ -1209,7 +1209,7 @@
 				<div>
 					<span class="text-sm font-medium text-(--color-surface-950-50)">Replace existing files</span>
 					<p class="text-xs text-(--color-surface-600-400) mt-1">
-						If a file with the same name or hash already exists, it will be replaced instead of skipped.
+						Same album + same file name: a new export overwrites the existing photo. Identical bytes are skipped.
 					</p>
 				</div>
 			</label>

@@ -108,6 +108,8 @@ export interface Album {
   storagePath: string // Full storage path like /parent/son/alias
   parentAlbumId?: string // Reference to parent album
   parentPath?: string // Path to parent like /parent/son
+  /** Visitor album data: visible ancestors from root down, excluding this album. */
+  ancestorAlbums?: Array<{ _id: string; alias?: string; name: MultiLangText | string }>
   level: number // Hierarchy level (0 = root, 1 = first level, etc.)
   order: number // Order within parent
   coverPhotoId?: string

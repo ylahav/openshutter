@@ -198,6 +198,33 @@ export class AlbumsService {
   }
 
   /**
+   * Visible ancestors from the root down, excluding `album` itself.
+   * Stops at the first parent the viewer cannot access.
+   */
+  private async getVisibleAncestorPath(
+    album: any,
+    accessContext?: AlbumAccessContext | null,
+  ): Promise<Array<{ _id: string; alias?: string; name: any }>> {
+    const ancestors: Array<{ _id: string; alias?: string; name: any; parentAlbumId?: any }> = [];
+    const seen = new Set<string>();
+    let parentId = album?.parentAlbumId ? String(album.parentAlbumId) : '';
+    while (parentId && !seen.has(parentId) && ancestors.length < 20) {
+      seen.add(parentId);
+      if (!Types.ObjectId.isValid(parentId)) break;
+      const parent = await this.albumModel.findById(parentId).lean().exec();
+      if (!parent || !this.canAccessAlbum(parent, accessContext)) break;
+      ancestors.push({
+        _id: parent._id.toString(),
+        alias: parent.alias,
+        name: parent.name,
+        parentAlbumId: parent.parentAlbumId,
+      });
+      parentId = parent.parentAlbumId ? String(parent.parentAlbumId) : '';
+    }
+    return ancestors.reverse().map(({ _id, alias, name }) => ({ _id, alias, name }));
+  }
+
+  /**
    * Create a new album (used by both owner and admin create flows).
    * Validates input, creates storage folder, inserts album record.
    */
@@ -926,29 +953,7 @@ export class AlbumsService {
     // Get sub-albums - try multiple query approaches
     this.logger.debug(`getAlbumData - Querying sub-albums for albumId: ${albumId}`);
     this.logger.debug(`getAlbumData - albumObjectId: ${albumObjectId.toString()}`);
-    
-    // First, let's check what parentAlbumId values actually exist in the database
-    // Find a few albums to see their parentAlbumId structure
-    const sampleAlbums = await this.albumModel
-      .find({})
-      .limit(10)
-      .select('_id alias parentAlbumId')
-      .lean()
-      .exec();
-    
-    this.logger.debug(
-      `getAlbumData - Sample albums with parentAlbumId: ${JSON.stringify(
-        sampleAlbums.map((a: any) => ({
-          _id: a._id?.toString(),
-          alias: a.alias,
-          parentAlbumId: a.parentAlbumId,
-          parentAlbumIdType: typeof a.parentAlbumId,
-          parentAlbumIdString: a.parentAlbumId?.toString(),
-          parentAlbumIdMatches: a.parentAlbumId?.toString() === albumId,
-        })),
-      )}`,
-    );
-    
+
     // Try querying with native MongoDB collection to bypass Mongoose type conversion
     this.logger.debug('getAlbumData - Trying native MongoDB query...');
     const db = this.connection.db;
@@ -1093,6 +1098,7 @@ export class AlbumsService {
     }
 
     // Serialize album (album is already a plain object from lean())
+    const ancestorAlbums = await this.getVisibleAncestorPath(album, accessContext);
     const serializedAlbum: any = {
       ...album,
       _id: album._id.toString(),
@@ -1100,6 +1106,7 @@ export class AlbumsService {
       coverPhotoId: album.coverPhotoId ? (album.coverPhotoId._id ? album.coverPhotoId._id.toString() : album.coverPhotoId.toString()) : null,
       createdBy: album.createdBy ? album.createdBy.toString() : null,
       photoGroups: serializePhotoGroups((album as { photoGroups?: unknown }).photoGroups),
+      ancestorAlbums,
     };
     
     // Debug log to see what we're returning
