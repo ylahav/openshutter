@@ -1648,6 +1648,12 @@
 	}
 }
 
+.pb-albumPhotoGroup__location {
+	margin: -0.25rem 0 1.25rem;
+	color: var(--tp-fg-muted);
+	font-size: 0.85rem;
+}
+
 .pb-albumGallery--look-clean-white {
 	background: color-mix(in srgb, var(--tp-canvas) 92%, white);
 }

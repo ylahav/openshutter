@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { currentLanguage } from '$stores/language';
 	import { MultiLangUtils } from '$utils/multiLang';
 	import MultiLangInput from '$lib/components/MultiLangInput.svelte';
@@ -6,6 +7,7 @@
 	import { handleError, handleApiErrorResponse } from '$lib/utils/errorHandler';
 	import { adminToast } from '$lib/admin/adminToast';
 	import { adminBtnPrimarySm, adminBtnSecondary } from '$lib/admin/admin-cerberus';
+	import { locationHierarchyLabel } from '$lib/utils/location-hierarchy';
 	import {
 		serializeAlbumPhotoGroups,
 		type AlbumPhotoGroup
@@ -26,6 +28,18 @@
 	let saving = $state(false);
 	let error = $state('');
 	let lastLoadedKey = $state('');
+	let locationOptions = $state<Array<{ _id: string; name?: unknown; ancestors?: Array<{ name?: unknown }> }>>([]);
+
+	onMount(async () => {
+		try {
+			const response = await fetch('/api/admin/locations?limit=1000', { credentials: 'include' });
+			if (!response.ok) return;
+			const body = await response.json();
+			locationOptions = Array.isArray(body?.data) ? body.data : [];
+		} catch {
+			locationOptions = [];
+		}
+	});
 
 	$effect(() => {
 		const key = JSON.stringify(serializeAlbumPhotoGroups(groups));
@@ -37,6 +51,7 @@
 			description:
 				typeof g.description === 'object' && g.description ? { ...g.description } : g.description || {},
 			photoIds: [...(g.photoIds ?? [])],
+			locationId: g.locationId || null,
 		}));
 	});
 
@@ -59,6 +74,7 @@
 				title: { en: `Group ${draft.length + 1}` },
 				description: {},
 				photoIds: [],
+				locationId: null,
 				order: draft.length,
 			},
 		];
@@ -88,6 +104,7 @@
 				title: g.title ?? {},
 				description: g.description ?? {},
 				photoIds: g.photoIds ?? [],
+				locationId: g.locationId || null,
 				order: i,
 			}));
 			const response = await fetch(`/api/admin/albums/${albumId}/photo-groups`, {
@@ -147,6 +164,15 @@
 							{MultiLangUtils.getTextValue(group.title, $currentLanguage) || 'Untitled group'}
 							<span class="ml-2 text-xs font-normal text-(--color-surface-500-400)">
 								{(group.photoIds ?? []).length} photo{(group.photoIds ?? []).length === 1 ? '' : 's'}
+								{#if group.locationId}
+									{@const locationLabel = locationHierarchyLabel(
+										locationOptions.find((location) => location._id === group.locationId) ?? { name: '' },
+										$currentLanguage
+									)}
+									{#if locationLabel}
+										{' · '}{locationLabel}
+									{/if}
+								{/if}
 							</span>
 						</button>
 						<button type="button" class="text-xs px-2 py-1 border border-surface-300-700 rounded" disabled={index === 0} onclick={() => moveGroup(index, -1)}>Up</button>
@@ -176,6 +202,23 @@
 									placeholder="Optional description"
 									height={160}
 								/>
+							</div>
+							<div>
+								<label class="block text-sm font-medium mb-1" for="group-location-{group._id}">Location</label>
+								<select
+									id="group-location-{group._id}"
+									class="w-full px-3 py-2 border border-surface-300-700 rounded-md shadow-sm focus:ring-2 focus:ring-(--color-primary-500) focus:border-(--color-primary-500)"
+									value={group.locationId ?? ''}
+									onchange={(event) => {
+										const locationId = (event.currentTarget as HTMLSelectElement).value || null;
+										draft = draft.map((g) => (g._id === group._id ? { ...g, locationId } : g));
+									}}
+								>
+									<option value="">No location</option>
+									{#each locationOptions as location (location._id)}
+										<option value={location._id}>{locationHierarchyLabel(location, $currentLanguage)}</option>
+									{/each}
+								</select>
 							</div>
 							<p class="text-sm text-(--color-surface-600-400)">
 								Photos in this group are shown in the accordion in the Photos section below.

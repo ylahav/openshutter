@@ -47,6 +47,13 @@ describe('photo groups', () => {
 		expect(next[1].photoIds).toEqual(['2', '1', '3']);
 	});
 
+	it('keeps a group location id', () => {
+		const groups = serializeAlbumPhotoGroups([
+			{ _id: 'g1', order: 0, photoIds: [], locationId: 'abc' },
+		]);
+		expect(groups[0].locationId).toBe('abc');
+	});
+
 	it('removes photos from all groups', () => {
 		const next = removePhotosFromGroups(
 			[

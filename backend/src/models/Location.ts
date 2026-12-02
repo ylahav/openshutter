@@ -3,6 +3,9 @@ import mongoose, { Document, Schema, Types } from 'mongoose'
 export interface ILocation extends Document {
   /** Pin vs broader region (town/country); drives admin UI and map style. */
   locationKind?: 'place' | 'area'
+  /** continent → country → city | town, or a place under a country, city, or town. */
+  geoLevel?: 'continent' | 'country' | 'city' | 'town' | 'place'
+  parentId?: Types.ObjectId | null
   /** Optional map viewport from geocoding (Nominatim bbox or Google viewport). */
   areaBounds?: {
     south: number
@@ -35,6 +38,15 @@ export const LocationSchema = new Schema<ILocation>({
     type: String,
     enum: ['place', 'area'],
     default: 'place',
+  },
+  geoLevel: {
+    type: String,
+    enum: ['continent', 'country', 'city', 'town', 'place'],
+  },
+  parentId: {
+    type: Schema.Types.ObjectId,
+    ref: 'Location',
+    default: null,
   },
   areaBounds: {
     south: { type: Number, min: -90, max: 90 },
@@ -114,6 +126,7 @@ LocationSchema.index({ name: 1 })
 LocationSchema.index({ city: 1 })
 LocationSchema.index({ country: 1 })
 LocationSchema.index({ category: 1 })
+LocationSchema.index({ geoLevel: 1, parentId: 1 })
 LocationSchema.index({ isActive: 1 })
 LocationSchema.index({ usageCount: -1 })
 LocationSchema.index({ createdBy: 1 })

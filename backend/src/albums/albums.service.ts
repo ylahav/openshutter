@@ -10,6 +10,7 @@ import { StorageManager } from '../services/storage/manager';
 import { resolveOwnerStorageContext } from '../services/storage/owner-storage-context';
 import { normalizeAlbumLookId } from '../common/utils/album-looks';
 import { serializePhotoGroups, sortPhotoIdsByGroups } from '../common/utils/photo-groups';
+import { locationWithAncestors, type LocationPathNode } from '../locations/location-hierarchy';
 
 /** When present, used to include private albums the user is allowed to see (creator, allowedUsers, allowedGroups).
  * If ownerSiteId is set, results must also belong to that owner (album.createdBy === ownerSiteId).
@@ -1105,7 +1106,7 @@ export class AlbumsService {
       parentAlbumId: album.parentAlbumId ? album.parentAlbumId.toString() : null,
       coverPhotoId: album.coverPhotoId ? (album.coverPhotoId._id ? album.coverPhotoId._id.toString() : album.coverPhotoId.toString()) : null,
       createdBy: album.createdBy ? album.createdBy.toString() : null,
-      photoGroups: serializePhotoGroups((album as { photoGroups?: unknown }).photoGroups),
+      photoGroups: await this.withGroupLocations(serializePhotoGroups((album as { photoGroups?: unknown }).photoGroups)),
       ancestorAlbums,
     };
     
@@ -1364,5 +1365,36 @@ export class AlbumsService {
     return {
       data: rootAlbums
     };
+  }
+
+  /** Attach each group's location name and ancestor path for the visitor album. */
+  private async withGroupLocations<T extends { locationId?: string }>(groups: T[]) {
+    const db = this.connection.db;
+    if (!db || groups.length === 0) return groups;
+    const byId = new Map<string, LocationPathNode>();
+    let pending = [
+      ...new Set(groups.map((group) => group.locationId).filter((id): id is string => !!id && Types.ObjectId.isValid(id))),
+    ];
+    for (let depth = 0; depth < 6 && pending.length > 0; depth++) {
+      const ids = pending.filter((id) => !byId.has(id) && Types.ObjectId.isValid(id)).map((id) => new Types.ObjectId(id));
+      pending = [];
+      if (ids.length === 0) break;
+      const docs = await db
+        .collection('locations')
+        .find({ _id: { $in: ids } })
+        .project({ name: 1, geoLevel: 1, parentId: 1 })
+        .toArray();
+      for (const doc of docs) {
+        const id = doc._id.toString();
+        const parentId = doc.parentId ? doc.parentId.toString() : null;
+        byId.set(id, { _id: id, name: doc.name, geoLevel: doc.geoLevel, parentId });
+        if (parentId && !byId.has(parentId)) pending.push(parentId);
+      }
+    }
+    return groups.map((group) => {
+      if (!group.locationId) return group;
+      const location = locationWithAncestors(group.locationId, byId);
+      return location ? { ...group, location } : group;
+    });
   }
 }

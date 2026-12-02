@@ -1,6 +1,8 @@
 ## [Unreleased]
 
 ### Added
+- **Location hierarchy.** A location can be a continent, a country under that continent, then a city or town, or a place under the country, city, or town. Admin → Locations shows the tree, and location pickers show the path (Europe / France / Paris).
+- **Photo group location.** On an album, each photo group can be given a location. The public album page shows that path under the group title.
 - **Find place from selected photos.** On an album, select photos and choose **More → Find place**. Up to five of them go to Google Cloud Vision (landmark and web detection, no GPS). Confirm a suggested name to reuse or create a location and assign it to the whole selection. Requires `GOOGLE_CLOUD_VISION_API_KEY` on the backend and a billing account on that Google project. Setup: `docs/guides/PHOTO_UPLOAD.md`.
 
 ## [1.6.0] - 2026-12-01

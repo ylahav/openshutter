@@ -18,6 +18,7 @@
 	import { getPhotoUrl, getPhotoFullUrl, getPhotoRotationStyle } from '$lib/utils/photoUrl';
 	import { logger } from '$lib/utils/logger';
 	import { handleError, handleApiErrorResponse } from '$lib/utils/errorHandler';
+	import { locationHierarchyLabel } from '$lib/utils/location-hierarchy';
 
 	interface Photo {
 		_id: string;
@@ -80,6 +81,7 @@
 	interface Location {
 		_id: string;
 		name: string | { en?: string; he?: string };
+		ancestors?: Array<{ name?: string | { en?: string; he?: string } }>;
 	}
 
 	let photoId: string = $state('');
@@ -732,6 +734,7 @@ $effect(() => {
 				locations = (locationsData.data || []).map((location: any) => ({
 					_id: location._id?.toString() || location._id,
 					name: location.name,
+					ancestors: location.ancestors,
 				}));
 			}
 		} catch (error) {
@@ -1101,7 +1104,7 @@ $effect(() => {
 	}
 
 	function getLocationName(location: Location): string {
-		return MultiLangUtils.getTextValue(location.name || {}, $currentLanguage) || 'Unknown';
+		return locationHierarchyLabel(location, $currentLanguage) || 'Unknown';
 	}
 
 	onMount(() => {

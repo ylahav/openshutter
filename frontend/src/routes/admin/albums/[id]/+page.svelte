@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { currentLanguage } from '$stores/language';
 	import { MultiLangUtils } from '$utils/multiLang';
+	import { locationHierarchyLabel } from '$lib/utils/location-hierarchy';
 	import { t } from '$stores/i18n';
 	import AlbumBreadcrumbs from '$lib/components/AlbumBreadcrumbs.svelte';
 	import AdminConfirmDialog from '$lib/components/admin/AdminConfirmDialog.svelte';
@@ -83,6 +84,7 @@
 		address?: string;
 		category?: string;
 		isActive?: boolean;
+		ancestors?: Array<{ name?: string | { en?: string; he?: string } }>;
 	}
 
 	const albumId = page.params.id;
@@ -1551,6 +1553,13 @@
 										<span class="text-sm font-normal text-(--color-surface-500-400)">
 											{section.photos.length}
 											{section.photos.length === 1 ? $t('admin.photoSingular') : $t('admin.photosPlural')}
+											{#if section.group.locationId}
+												{@const groupLocation = locations.find((location) => location._id === section.group.locationId)}
+												{#if groupLocation}
+													{' · '}
+													{locationHierarchyLabel(groupLocation, $currentLanguage)}
+												{/if}
+											{/if}
 										</span>
 									</span>
 								</summary>
@@ -1800,9 +1809,11 @@
 					<option value="">{ $t('admin.noLocation') }</option>
 					{#each locations as location}
 						<option value={location._id}>
-							{typeof location.name === 'string' 
-								? location.name 
-								: MultiLangUtils.getTextValue(location.name, $currentLanguage) || location.address || $t('admin.unnamedLocation')}
+							{locationHierarchyLabel(
+								location,
+								$currentLanguage,
+								location.address || $t('admin.unnamedLocation')
+							)}
 						</option>
 					{/each}
 				</select>

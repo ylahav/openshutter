@@ -26,6 +26,17 @@ export class UpdateLocationDto {
 	@IsOptional()
 	locationKind?: 'place' | 'area';
 
+	@ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+	@IsString()
+	@IsIn(['continent', 'country', 'city', 'town', 'place'])
+	@IsOptional()
+	geoLevel?: 'continent' | 'country' | 'city' | 'town' | 'place' | null;
+
+	@ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
+	@IsString()
+	@IsOptional()
+	parentId?: string | null;
+
 	@ValidateIf((_, v) => v !== null && v !== undefined)
 	@ValidateNested()
 	@Type(() => AreaBoundsDto)

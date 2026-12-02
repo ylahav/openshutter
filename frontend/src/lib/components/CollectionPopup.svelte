@@ -4,6 +4,7 @@
 	import { MultiLangUtils } from '$utils/multiLang';
 	import { logger } from '$lib/utils/logger';
 	import { handleError, handleApiErrorResponse } from '$lib/utils/errorHandler';
+	import { locationHierarchyLabel } from '$lib/utils/location-hierarchy';
 
 	export let isOpen = false;
 	export let onClose: () => void;
@@ -30,6 +31,7 @@
 		_id: string;
 		name: string | { en?: string; he?: string };
 		address?: string;
+		ancestors?: Array<{ name?: string | { en?: string; he?: string } }>;
 	}
 
 	type CollectionItem = TagItem | PersonItem | LocationItem;
@@ -52,8 +54,8 @@
 			const fullName = MultiLangUtils.getTextValue(item.fullName || item.firstName || {}, $currentLanguage) || '';
 			return fullName.toLowerCase().includes(query);
 		} else if (collectionType === 'locations') {
-			const name = MultiLangUtils.getTextValue(item.name || {}, $currentLanguage) || '';
-			return name.toLowerCase().includes(query);
+			const name = locationHierarchyLabel(item as LocationItem, $currentLanguage).toLowerCase();
+			return name.includes(query);
 		}
 		return false;
 	});
@@ -185,7 +187,7 @@
 		} else if (collectionType === 'people') {
 			return MultiLangUtils.getTextValue(item.fullName || item.firstName || {}, $currentLanguage) || 'Unknown';
 		} else if (collectionType === 'locations') {
-			return MultiLangUtils.getTextValue(item.name || {}, $currentLanguage) || 'Unknown';
+			return locationHierarchyLabel(item as LocationItem, $currentLanguage) || 'Unknown';
 		}
 		return 'Unknown';
 	}

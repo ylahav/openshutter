@@ -21,6 +21,7 @@ import mongoose, { Types } from 'mongoose';
 import { SUPPORTED_LANGUAGES } from '../types/multi-lang';
 import { CreateLocationDto } from './dto/create-location.dto';
 import { UpdateLocationDto } from './dto/update-location.dto';
+import { hierarchyError, isGeoLevel, parentChainError, type GeoLevel } from './location-hierarchy';
 
 /** Nominatim search result (subset). */
 type NominatimHit = {
@@ -74,6 +75,11 @@ function isValidAreaBounds(b: { south: number; north: number; west: number; east
     b.west < b.east
   );
 }
+
+type HierarchyResolution =
+  | { mode: 'skip' }
+  | { mode: 'clear' }
+  | { mode: 'set'; geoLevel: GeoLevel; parentId: Types.ObjectId | null; locationKind: 'place' | 'area' };
 
 @Controller('admin/locations')
 @UseGuards(AdminOrOwnerGuard)
@@ -228,16 +234,12 @@ export class LocationsController {
         collection.countDocuments(query),
       ]);
 
-      const locIds = locations.map((l: any) => l._id);
-      const usageMap = await this.photoUsageCountByLocationId(photosCollection, locIds, ownerAlbumIds);
-
-      // Convert ObjectIds to strings; usageCount reflects linked photos (not stale counter field).
-      const serializedLocations = locations.map((location: any) => ({
-        ...location,
-        _id: location._id.toString(),
-        createdBy: location.createdBy?.toString() || location.createdBy,
-        usageCount: usageMap.get(location._id.toString()) ?? 0,
-      }));
+      const serializedLocations = await this.decorateLocations(
+        collection,
+        photosCollection,
+        locations,
+        ownerAlbumIds,
+      );
 
       return {
         data: serializedLocations,
@@ -374,15 +376,8 @@ export class LocationsController {
         throw new NotFoundException(`Location not found: ${id}`);
       }
 
-      const usageMap = await this.photoUsageCountByLocationId(photosCollection, [location._id]);
-
-      // Convert ObjectId to string for JSON serialization
-      return {
-        ...location,
-        _id: location._id.toString(),
-        createdBy: location.createdBy?.toString() || location.createdBy,
-        usageCount: usageMap.get(location._id.toString()) ?? 0,
-      };
+      const [serialized] = await this.decorateLocations(collection, photosCollection, [location]);
+      return serialized;
     } catch (error) {
       if (error instanceof NotFoundException) {
         throw error;
@@ -426,9 +421,13 @@ export class LocationsController {
         isActive,
         locationKind: locationKindRaw,
         areaBounds: areaBoundsRaw,
+        geoLevel,
+        parentId,
       } = body;
 
-      const locationKind: 'place' | 'area' = locationKindRaw === 'area' ? 'area' : 'place';
+      const hierarchy = await this.resolveHierarchy(collection, geoLevel, parentId, null);
+      let locationKind: 'place' | 'area' = locationKindRaw === 'area' ? 'area' : 'place';
+      if (hierarchy.mode === 'set') locationKind = hierarchy.locationKind;
 
       let normalizedAreaBounds: { south: number; north: number; west: number; east: number } | undefined;
       if (areaBoundsRaw && typeof areaBoundsRaw === 'object' && areaBoundsRaw !== null) {
@@ -443,7 +442,7 @@ export class LocationsController {
         }
       }
 
-      if (locationKind === 'area' && !(city?.trim() || country?.trim())) {
+      if (locationKind === 'area' && hierarchy.mode !== 'set' && !(city?.trim() || country?.trim())) {
         throw new BadRequestException('Area locations need at least a city or country.');
       }
 
@@ -536,6 +535,9 @@ export class LocationsController {
       const now = new Date();
       const locationData: any = {
         locationKind,
+        ...(hierarchy.mode === 'set'
+          ? { geoLevel: hierarchy.geoLevel, ...(hierarchy.parentId ? { parentId: hierarchy.parentId } : {}) }
+          : {}),
         name: nameForStore,
         description: Object.keys(normalizedDescription).length > 0 ? normalizedDescription : null,
         city: city?.trim() || undefined,
@@ -580,15 +582,8 @@ export class LocationsController {
       }
 
       const photosCollection = db.collection('photos');
-      const usageMap = await this.photoUsageCountByLocationId(photosCollection, [location._id]);
-
-      // Convert ObjectId to string for JSON serialization
-      return {
-        ...location,
-        _id: location._id.toString(),
-        createdBy: location.createdBy?.toString() || location.createdBy,
-        usageCount: usageMap.get(location._id.toString()) ?? 0,
-      };
+      const [serialized] = await this.decorateLocations(collection, photosCollection, [location]);
+      return serialized;
     } catch (error) {
       if (error instanceof BadRequestException) {
         throw error;
@@ -636,12 +631,17 @@ export class LocationsController {
         isActive,
         locationKind: locationKindBody,
         areaBounds: areaBoundsBody,
+        geoLevel,
+        parentId,
       } = body;
+
+      const hierarchy = await this.resolveHierarchy(collection, geoLevel, parentId, id);
 
       const locAny = location as Record<string, any>;
       const existingKind = locAny.locationKind === 'area' ? 'area' : 'place';
-      const nextKind: 'place' | 'area' =
+      let nextKind: 'place' | 'area' =
         locationKindBody === 'area' ? 'area' : locationKindBody === 'place' ? 'place' : existingKind;
+      if (hierarchy.mode === 'set') nextKind = hierarchy.locationKind;
 
       const mergedCity =
         (city !== undefined ? (typeof city === 'string' ? city.trim() : '') : String(locAny.city || '').trim()) || '';
@@ -649,7 +649,7 @@ export class LocationsController {
         (country !== undefined ? (typeof country === 'string' ? country.trim() : '') : String(locAny.country || '').trim()) ||
         '';
 
-      if (nextKind === 'area' && !(mergedCity || mergedCountry)) {
+      if (nextKind === 'area' && hierarchy.mode !== 'set' && !(mergedCity || mergedCountry)) {
         throw new BadRequestException('Area locations need at least a city or country.');
       }
       // Normalize name object if provided
@@ -754,6 +754,15 @@ export class LocationsController {
         updatedAt: new Date(),
         locationKind: nextKind,
       };
+      const unsetData: Record<string, ''> = {};
+      if (hierarchy.mode === 'clear') {
+        unsetData.geoLevel = '';
+        unsetData.parentId = '';
+      } else if (hierarchy.mode === 'set') {
+        updateData.geoLevel = hierarchy.geoLevel;
+        if (hierarchy.parentId) updateData.parentId = hierarchy.parentId;
+        else unsetData.parentId = '';
+      }
 
       if (normalizedName !== undefined) updateData.name = normalizedName;
       if (normalizedDescription !== undefined) {
@@ -798,7 +807,9 @@ export class LocationsController {
         }
       });
 
-      await collection.updateOne({ _id: new Types.ObjectId(id) }, { $set: updateData });
+      const updateOp: { $set: typeof updateData; $unset?: Record<string, ''> } = { $set: updateData };
+      if (Object.keys(unsetData).length > 0) updateOp.$unset = unsetData;
+      await collection.updateOne({ _id: new Types.ObjectId(id) }, updateOp);
       const updatedLocation = await collection.findOne({ _id: new Types.ObjectId(id) });
 
       if (!updatedLocation) {
@@ -806,15 +817,8 @@ export class LocationsController {
       }
 
       const photosCollection = db.collection('photos');
-      const usageMap = await this.photoUsageCountByLocationId(photosCollection, [updatedLocation._id]);
-
-      // Convert ObjectId to string for JSON serialization
-      return {
-        ...updatedLocation,
-        _id: updatedLocation._id.toString(),
-        createdBy: updatedLocation.createdBy?.toString() || updatedLocation.createdBy,
-        usageCount: usageMap.get(updatedLocation._id.toString()) ?? 0,
-      };
+      const [serialized] = await this.decorateLocations(collection, photosCollection, [updatedLocation]);
+      return serialized;
     } catch (error) {
       if (error instanceof NotFoundException || error instanceof BadRequestException || error instanceof ForbiddenException) {
         throw error;
@@ -848,11 +852,16 @@ export class LocationsController {
         throw new ForbiddenException('You can only delete locations you created');
       }
 
+      const child = await collection.findOne({ parentId: location._id });
+      if (child) {
+        throw new BadRequestException('Move or delete the locations inside this one first.');
+      }
+
       await collection.deleteOne({ _id: new Types.ObjectId(id) });
 
       return { success: true, message: 'Location deleted successfully' };
     } catch (error) {
-      if (error instanceof NotFoundException || error instanceof ForbiddenException) {
+      if (error instanceof NotFoundException || error instanceof ForbiddenException || error instanceof BadRequestException) {
         throw error;
       }
       this.logger.error(`Error deleting location: ${error instanceof Error ? error.message : String(error)}`);
@@ -860,5 +869,133 @@ export class LocationsController {
         `Failed to delete location: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
     }
+  }
+
+  private async resolveHierarchy(
+    collection: { findOne: (filter: Record<string, unknown>) => Promise<any> },
+    geoLevelRaw: unknown,
+    parentIdRaw: unknown,
+    selfId: string | null,
+  ): Promise<HierarchyResolution> {
+    if (geoLevelRaw === undefined) return { mode: 'skip' };
+    if (geoLevelRaw === null || geoLevelRaw === '') return { mode: 'clear' };
+    if (!isGeoLevel(geoLevelRaw)) throw new BadRequestException('Invalid location level.');
+
+    const parentRaw = typeof parentIdRaw === 'string' ? parentIdRaw.trim() : '';
+    if (geoLevelRaw === 'continent') {
+      if (parentRaw) throw new BadRequestException('A continent cannot belong to another location.');
+      return { mode: 'set', geoLevel: 'continent', parentId: null, locationKind: 'area' };
+    }
+    if (!parentRaw || !Types.ObjectId.isValid(parentRaw)) {
+      throw new BadRequestException('Choose a parent location.');
+    }
+    if (selfId && parentRaw === selfId) throw new BadRequestException('A location cannot be inside itself.');
+
+    const parent = await collection.findOne({ _id: new Types.ObjectId(parentRaw) });
+    if (!parent || !isGeoLevel(parent.geoLevel)) {
+      throw new BadRequestException('Parent location must be a continent, country, city, or town.');
+    }
+    const message = hierarchyError(geoLevelRaw, parent.geoLevel);
+    if (message) throw new BadRequestException(message);
+
+    const byId = new Map<string, { parentId?: string | null }>();
+    let cursor = parent;
+    const seen = new Set<string>();
+    while (cursor && seen.size < 8) {
+      const cursorId = cursor._id.toString();
+      if (seen.has(cursorId)) break;
+      seen.add(cursorId);
+      byId.set(cursorId, { parentId: cursor.parentId ? cursor.parentId.toString() : null });
+      if (!cursor.parentId) break;
+      cursor = await collection.findOne({ _id: cursor.parentId });
+    }
+    const cycle = parentChainError(selfId, parentRaw, byId);
+    if (cycle) throw new BadRequestException(cycle);
+
+    return {
+      mode: 'set',
+      geoLevel: geoLevelRaw,
+      parentId: new Types.ObjectId(parentRaw),
+      locationKind: geoLevelRaw === 'place' ? 'place' : 'area',
+    };
+  }
+
+  private async decorateLocations(
+    collection: { find: (filter: Record<string, unknown>) => { toArray: () => Promise<any[]> } },
+    photosCollection: any,
+    locations: any[],
+    ownerAlbumIds?: Types.ObjectId[],
+  ) {
+    const withPath = await this.withAncestors(collection, locations);
+    const usageMap = await this.photoUsageCountByLocationId(
+      photosCollection,
+      withPath.map((location) => location._id),
+      ownerAlbumIds,
+    );
+    return withPath.map((location) => this.serializeLocation(location, usageMap));
+  }
+
+  private serializeLocation(location: any, usageMap: Map<string, number>) {
+    const id = location._id?.toString?.() ?? String(location._id);
+    return {
+      ...location,
+      _id: id,
+      parentId: location.parentId ? location.parentId.toString() : null,
+      createdBy: location.createdBy?.toString?.() || location.createdBy,
+      usageCount: usageMap.get(id) ?? 0,
+      ancestors: Array.isArray(location.ancestors) ? location.ancestors : [],
+    };
+  }
+
+  private async withAncestors(
+    collection: { find: (filter: Record<string, unknown>) => { toArray: () => Promise<any[]> } },
+    locations: any[],
+  ) {
+    const byId = new Map<string, any>();
+    const remember = (doc: any) => {
+      if (doc?._id) byId.set(doc._id.toString(), doc);
+    };
+    locations.forEach(remember);
+
+    let pending = new Set<string>();
+    const collectMissing = (doc: any) => {
+      const parentId = doc?.parentId?.toString?.();
+      if (parentId && !byId.has(parentId)) pending.add(parentId);
+    };
+    locations.forEach(collectMissing);
+
+    for (let depth = 0; depth < 6 && pending.size > 0; depth++) {
+      const ids = [...pending].filter((id) => Types.ObjectId.isValid(id)).map((id) => new Types.ObjectId(id));
+      pending = new Set();
+      if (ids.length === 0) break;
+      const extra = await collection.find({ _id: { $in: ids } }).toArray();
+      for (const doc of extra) {
+        remember(doc);
+        collectMissing(doc);
+      }
+    }
+
+    return locations.map((location) => {
+      const ids: string[] = [];
+      const seen = new Set<string>();
+      let current = location.parentId?.toString?.() ?? null;
+      while (current && !seen.has(current) && ids.length < 8) {
+        seen.add(current);
+        ids.push(current);
+        current = byId.get(current)?.parentId?.toString?.() ?? null;
+      }
+      ids.reverse();
+      const ancestors = ids
+        .filter((id) => byId.has(id))
+        .map((id) => {
+          const ancestor = byId.get(id);
+          return {
+            _id: id,
+            name: ancestor.name,
+            geoLevel: isGeoLevel(ancestor.geoLevel) ? ancestor.geoLevel : undefined,
+          };
+        });
+      return { ...location, ancestors };
+    });
   }
 }

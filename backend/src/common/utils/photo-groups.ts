@@ -6,6 +6,7 @@ export type PhotoGroupRecord = {
 	description: string | Record<string, string>;
 	photoIds: string[];
 	order: number;
+	locationId?: string;
 };
 
 const OBJECT_ID_HEX = /^[a-fA-F0-9]{24}$/;
@@ -92,6 +93,7 @@ export function serializePhotoGroups(raw: unknown): PhotoGroupRecord[] {
 				description: asText(row.description),
 				photoIds,
 				order,
+				...(idString(row.locationId) ? { locationId: idString(row.locationId)! } : {}),
 			} satisfies PhotoGroupRecord;
 		})
 		.filter((g): g is PhotoGroupRecord => g !== null)
@@ -111,6 +113,7 @@ export function normalizePhotoGroupsForSave(
 	description: string | Record<string, string>;
 	photoIds: Types.ObjectId[];
 	order: number;
+	locationId?: Types.ObjectId;
 }> {
 	const allowed = new Set(
 		[...albumPhotoIds].map((id) => String(id)).filter((id) => OBJECT_ID_HEX.test(id)),
@@ -130,6 +133,9 @@ export function normalizePhotoGroupsForSave(
 			description: group.description,
 			photoIds,
 			order: index,
+			...(group.locationId && OBJECT_ID_HEX.test(group.locationId)
+				? { locationId: new Types.ObjectId(group.locationId) }
+				: {}),
 		};
 	});
 }

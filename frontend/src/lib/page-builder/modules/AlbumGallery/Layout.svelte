@@ -25,6 +25,7 @@
 	import type { AlbumPathCrumb } from '$lib/components/album/AlbumCover.svelte';
 	import { albumSlugFromRouteParams } from '$lib/utils/album-route-params';
 	import { partitionPhotosByGroups, serializeAlbumPhotoGroups } from '$lib/utils/photo-groups';
+	import { locationHierarchyLabel } from '$lib/utils/location-hierarchy';
 	import { page } from '$app/state';
 	import AlbumCard from './AlbumCard.svelte';
 	import PhotoCard from './PhotoCard.svelte';
@@ -1125,6 +1126,14 @@
 									<div class="pb-albumPhotoGroup__desc">
 										{@html MultiLangUtils.getHTMLValue(section.group.description, $currentLanguage)}
 									</div>
+								{/if}
+								{#if section.group.location}
+									{@const locationLabel = locationHierarchyLabel(section.group.location, $currentLanguage)}
+									{#if locationLabel}
+										<p class="pb-albumPhotoGroup__location">
+											{locationLabel}
+										</p>
+									{/if}
 								{/if}
 								{@render photosGrid(section.photos)}
 							</section>

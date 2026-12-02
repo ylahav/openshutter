@@ -11,6 +11,7 @@
 	import { adminBtnPrimarySm, adminBtnSecondary, adminRingPrimary } from '$lib/admin/admin-cerberus';
 	import { logger } from '$lib/utils/logger';
 	import { handleError } from '$lib/utils/errorHandler';
+	import { locationHierarchyLabel } from '$lib/utils/location-hierarchy';
 	import { t } from '$stores/i18n';
 
 	interface VideoDoc {
@@ -43,6 +44,7 @@
 		fullName?: MultiLangText | string;
 		firstName?: MultiLangText | string;
 		lastName?: MultiLangText | string;
+		ancestors?: Array<{ name?: MultiLangText | string }>;
 	}
 
 	const videoId = $derived(page.params.id as string);
@@ -540,7 +542,7 @@
 					>
 						<option value="">— none —</option>
 						{#each locations as loc}
-							<option value={loc._id}>{resolveLabel(loc)}</option>
+							<option value={loc._id}>{locationHierarchyLabel(loc, $currentLanguage) || resolveLabel(loc)}</option>
 						{/each}
 					</select>
 				</div>

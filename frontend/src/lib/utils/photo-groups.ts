@@ -4,6 +4,12 @@ export type AlbumPhotoGroup = {
 	description?: string | Record<string, string>;
 	photoIds?: string[];
 	order?: number;
+	locationId?: string | null;
+	location?: {
+		_id?: string;
+		name?: string | Record<string, string>;
+		ancestors?: Array<{ _id?: string; name?: string | Record<string, string> }>;
+	} | null;
 };
 
 export type PartitionedPhotoGroup<T extends { _id?: string }> = {
@@ -32,6 +38,8 @@ export function serializeAlbumPhotoGroups(raw: unknown): AlbumPhotoGroup[] {
 			description: row.description ?? {},
 			photoIds,
 			order: typeof row.order === 'number' ? row.order : index,
+			locationId: groupId(row.locationId) || null,
+			...(row.location && typeof row.location === 'object' ? { location: row.location } : {}),
 		});
 	});
 	return groups.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a._id.localeCompare(b._id));

@@ -37,6 +37,7 @@ export interface Album {
     description?: { en?: string; he?: string } | string
     photoIds: string[]
     order: number
+    locationId?: string
   }>
   photoCount: number
   videoCount?: number
@@ -139,6 +140,7 @@ export const AlbumSchema = new Schema<IAlbum>({
         description: { type: Schema.Types.Mixed, default: {} },
         photoIds: [{ type: Schema.Types.ObjectId, ref: 'Photo' }],
         order: { type: Number, default: 0 },
+        locationId: { type: Schema.Types.ObjectId, ref: 'Location', default: null },
       },
     ],
     default: [],

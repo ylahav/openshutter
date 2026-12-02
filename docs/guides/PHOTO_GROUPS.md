@@ -1,6 +1,6 @@
 # Album photo groups
 
-Split some of an album’s **photos** into ordered sections. Each group has a multilingual title, an optional HTML description, and a list of photo IDs. The public album page shows each group (title, description, photos) in that order, then leftover ungrouped photos.
+Split some of an album’s **photos** into ordered sections. Each group has a multilingual title, an optional HTML description, an optional location, and a list of photo IDs. The public album page shows each group (title, description, location path, photos) in that order, then leftover ungrouped photos.
 
 Videos are not grouped.
 
@@ -8,9 +8,11 @@ Videos are not grouped.
 
 Groups start **empty**. Photos are assigned from the album grid, the same way as **Set location**. Grouped photos are shown **inside that group’s accordion** in the Photos section (same tiles: select, edit, delete). Ungrouped photos sit below under **Ungrouped**.
 
-1. In **Photo groups**, click **Add group**. Set title and description. Use **Up** / **Down** for order. Click **Save groups**.
+1. In **Photo groups**, click **Add group**. Set title, description, and an optional **Location**. Use **Up** / **Down** for order. Click **Save groups**.
 2. In **Ungrouped**, select one or more photos.
 3. Click **Add to group** (bulk bar, also under **More**). Pick the group, then **Apply**. The photos move into that group’s accordion.
+
+The location is the group’s own place. It does not change the location stored on each photo. The path follows the location hierarchy: continent, then country, then a city, a town, or a place (a place may also sit under a city or town). Locations without a level stay out of that tree until you set one under **Admin → Locations**.
 
 A photo can belong to at most one group. Adding it to a group removes it from any other. Hover a grouped tile and choose **Remove from group** to send it back to Ungrouped.
 
@@ -20,9 +22,9 @@ Editors (owners) can do this on albums they created. The same album detail page 
 
 ## Visitor album
 
-`GET /api/albums/:idOrAlias/data` returns `album.photoGroups`. When any group has photos, the photo list is sorted in group order (then ungrouped), then paged — page 1 is the start of that sequence.
+`GET /api/albums/:idOrAlias/data` returns `album.photoGroups`. A group with `locationId` also includes `location` (`name` plus `ancestors`, root first) so the page can show the path. When any group has photos, the photo list is sorted in group order (then ungrouped), then paged — page 1 is the start of that sequence.
 
-`AlbumGallery` (`albumSource: current`) renders each non-empty group as `.pb-albumPhotoGroup`, then ungrouped photos. Mixed **interleaved** sub-album/photo mode is skipped while groups exist. Empty groups stay hidden until they have loaded photos. The cover above the photos shows **Albums / parent albums** (`ancestorAlbums`), not a single back link.
+`AlbumGallery` (`albumSource: current`) renders each non-empty group as `.pb-albumPhotoGroup`, then ungrouped photos. A group location is shown under the title as the place path (continent / country / city or place). Mixed **interleaved** sub-album/photo mode is skipped while groups exist. Empty groups stay hidden until they have loaded photos. The cover above the photos shows **Albums / parent albums** (`ancestorAlbums`), not a single back link.
 
 Groups are **not** page-builder module props. Author them on the album; the `albumView` module reads `album.photoGroups`.
 
@@ -37,12 +39,13 @@ Stored on the **album** document (`photoGroups[]`), not on Photo:
   description?: MultiLangHTML | string,
   photoIds: ObjectId[],
   order: number,
+  locationId?: ObjectId,
 }
 ```
 
 ## API
 
-- `PUT /api/admin/albums/:id/photo-groups` — replace groups (`AdminOrOwnerGuard`; owners only for albums they created). Body: `{ groups: [{ _id?, title, description, photoIds, order? }] }`. Photo IDs not in the album are dropped; if a photo is listed twice, the first group wins.
+- `PUT /api/admin/albums/:id/photo-groups` — replace groups (`AdminOrOwnerGuard`; owners only for albums they created). Body: `{ groups: [{ _id?, title, description, photoIds, locationId?, order? }] }`. Photo IDs not in the album are dropped; if a photo is listed twice, the first group wins. `locationId` must be an existing location id, or omitted to clear it.
 - SvelteKit proxy (production): `frontend/src/routes/api/admin/albums/[id]/photo-groups/+server.ts` (`requireAdminOrOwner`).
 - `GET /api/albums/:idOrAlias/data` — visitor payload includes `album.photoGroups`.
 - Admin `GET /api/admin/albums/:id` includes serialized `photoGroups`.

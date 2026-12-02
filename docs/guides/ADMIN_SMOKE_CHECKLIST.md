@@ -14,10 +14,10 @@ See also: **[`ADMIN_UI_ROADMAP.md`](../archive/development/ADMIN_UI_ROADMAP.md)*
 ## 2. Waves 1–2 (core + heavy config)
 
 - [ ] **Dashboard** — cards load or show a sensible empty/error state.
-- [ ] **Albums** — list loads; open one album; tiles show taken date/time (HH:MM) and location when present, native aspect (not cropped square); optional: upload path from sidebar; **Photo groups** card renders (add empty group / reorder / save); select photos → **Add to group**; grouped photos appear in that group’s accordion. With `GOOGLE_CLOUD_VISION_API_KEY` and billing enabled, **More → Find place** returns a suggestion (or a clear error).
+- [ ] **Albums** — list loads; open one album; tiles show taken date/time (HH:MM) and location when present, native aspect (not cropped square); optional: upload path from sidebar; **Photo groups** card renders (add empty group, set a location, reorder / save); select photos → **Add to group**; grouped photos appear in that group’s accordion with the location path. With `GOOGLE_CLOUD_VISION_API_KEY` and billing enabled, **More → Find place** returns a suggestion (or a clear error).
 - [ ] **Site config** — open a tab, save a harmless change, confirm toast.
 - [ ] **Storage** — page loads; Google Drive section does not throw if disabled.
-- [ ] **Import / backup / translations / marketplace / analytics / locations** — open each; at least one primary action renders (no blank shell).
+- [ ] **Import / backup / translations / marketplace / analytics / locations** — open each; at least one primary action renders (no blank shell). **Locations**: a continent / country / city or place nests in the tree; pickers show the path.
 
 ## 3. Waves 3–4 (content + themes)
 

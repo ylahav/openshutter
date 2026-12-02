@@ -21,6 +21,13 @@
 	import type { PageData } from './$types';
 	import { adminToast } from '$lib/admin/adminToast';
 	import { adminBtnPrimarySm, adminRingPrimary } from '$lib/admin/admin-cerberus';
+	import {
+		allowedParentLevels,
+		isGeoLevel,
+		locationDisplayName,
+		locationHierarchyLabel,
+		type GeoLevel
+	} from '$lib/utils/location-hierarchy';
 
 	let { data }: { data: PageData } = $props();
 
@@ -42,6 +49,9 @@
 		};
 		/** Stored kind; omitted on legacy documents (inferred in UI). */
 		locationKind?: 'place' | 'area';
+		geoLevel?: GeoLevel;
+		parentId?: string | null;
+		ancestors?: Array<{ _id: string; name?: { en?: string; he?: string } | string; geoLevel?: string }>;
 		/** Viewport box from geocoding for area thumbnails (OSM bbox). */
 		areaBounds?: { south: number; north: number; west: number; east: number };
 		placeId?: string;
@@ -112,12 +122,15 @@
 		searchValue: () => searchTerm,
 		filterParams: {
 			category: () => categoryFilter
-		}
+		},
+		pagination: { page: 1, limit: 1000 }
 	});
 	/** Coordinates may come from form as string; we normalize to number. */
 	type LocationFormData = Partial<Omit<Location, '_id'>> & {
 		coordinates?: { latitude?: number | string; longitude?: number | string };
 		locationKind?: 'place' | 'area';
+		geoLevel?: GeoLevel | '';
+		parentId?: string | null;
 		areaBounds?: { south: number; north: number; west: number; east: number } | null;
 	};
 
@@ -128,8 +141,17 @@
 		transformPayload: (data: LocationFormData): Partial<Location> => {
 			const { coordinates: _coords, name: rawName, ...rest } = data;
 			const payload: Partial<Location> = { ...rest };
-			const kind: 'place' | 'area' = data.locationKind === 'area' ? 'area' : 'place';
+			const level = isGeoLevel(data.geoLevel) ? data.geoLevel : '';
+			const kind: 'place' | 'area' = level
+				? level === 'place'
+					? 'place'
+					: 'area'
+				: data.locationKind === 'area'
+					? 'area'
+					: 'place';
 			payload.locationKind = kind;
+			payload.geoLevel = level || '';
+			payload.parentId = level && level !== 'continent' ? data.parentId || '' : '';
 			if (kind === 'area') {
 				delete (payload as { coordinates?: unknown }).coordinates;
 				delete (payload as { address?: unknown }).address;
@@ -249,6 +271,8 @@
 		category: 'custom',
 		isActive: true,
 		locationKind: 'place' as 'place' | 'area',
+		geoLevel: '' as GeoLevel | '',
+		parentId: '',
 		areaBounds: null as { south: number; north: number; west: number; east: number } | null
 	});
 
@@ -270,6 +294,8 @@
 			category: 'custom',
 			isActive: true,
 			locationKind: 'place',
+			geoLevel: '',
+			parentId: '',
 			areaBounds: null
 		};
 		geocodeFlash = '';
@@ -289,6 +315,102 @@
 			lo <= 180;
 		return ok ? 'place' : 'area';
 	}
+
+	function setFormLevel(level: GeoLevel | '') {
+		formData.geoLevel = level;
+		if (!level) {
+			formData.parentId = '';
+			return;
+		}
+		if (level === 'place') setFormKind('place');
+		else setFormKind('area');
+		if (level === 'continent') {
+			formData.parentId = '';
+			return;
+		}
+		const allowed = allowedParentLevels(level) ?? [];
+		const parent = $loaderItems.find((item) => item._id === formData.parentId);
+		if (!parent?.geoLevel || !allowed.includes(parent.geoLevel)) formData.parentId = '';
+	}
+
+	function levelLabelKey(level: string | undefined): string {
+		switch (level) {
+			case 'continent':
+				return 'admin.locationLevelContinent';
+			case 'country':
+				return 'admin.locationLevelCountry';
+			case 'city':
+				return 'admin.locationLevelCity';
+			case 'town':
+				return 'admin.locationLevelTown';
+			case 'place':
+				return 'admin.locationLevelPlace';
+			default:
+				return 'admin.locationLevelNone';
+		}
+	}
+
+	type LocationTreeNode = { location: Location; children: LocationTreeNode[] };
+
+	function groupLocations(items: Location[]): { roots: LocationTreeNode[]; loose: Location[] } {
+		const byId = new Map(items.map((item) => [item._id, item]));
+		const childMap = new Map<string, Location[]>();
+		const roots: Location[] = [];
+		const loose: Location[] = [];
+		for (const item of items) {
+			if (!item.geoLevel) {
+				loose.push(item);
+				continue;
+			}
+			const parent = item.parentId ? byId.get(item.parentId) : undefined;
+			if (parent?.geoLevel) {
+				const list = childMap.get(parent._id) ?? [];
+				list.push(item);
+				childMap.set(parent._id, list);
+			} else {
+				roots.push(item);
+			}
+		}
+		const byName = (a: Location, b: Location) => getLocationName(a).localeCompare(getLocationName(b));
+		const toNode = (item: Location, seen: Set<string>): LocationTreeNode => {
+			const next = new Set(seen);
+			next.add(item._id);
+			const children = (childMap.get(item._id) ?? []).filter((child) => !seen.has(child._id));
+			return { location: item, children: children.sort(byName).map((child) => toNode(child, next)) };
+		};
+		return {
+			roots: roots.sort(byName).map((item) => toNode(item, new Set())),
+			loose: loose.sort(byName)
+		};
+	}
+
+	const parentChoices = $derived.by(() => {
+		const level = formData.geoLevel;
+		if (!isGeoLevel(level) || level === 'continent') return [];
+		const allowed = allowedParentLevels(level) ?? [];
+		const blocked = new Set<string>();
+		if (editingLocation) {
+			const childrenOf = new Map<string, string[]>();
+			for (const item of $loaderItems) {
+				if (!item.parentId) continue;
+				const list = childrenOf.get(item.parentId) ?? [];
+				list.push(item._id);
+				childrenOf.set(item.parentId, list);
+			}
+			const stack = [editingLocation._id];
+			while (stack.length > 0) {
+				const id = stack.pop()!;
+				if (blocked.has(id)) continue;
+				blocked.add(id);
+				for (const childId of childrenOf.get(id) ?? []) stack.push(childId);
+			}
+		}
+		return $loaderItems
+			.filter((item) => item.geoLevel && allowed.includes(item.geoLevel) && !blocked.has(item._id))
+			.sort((a, b) =>
+				locationHierarchyLabel(a, $currentLanguage).localeCompare(locationHierarchyLabel(b, $currentLanguage))
+			);
+	});
 
 	function setFormKind(k: 'place' | 'area') {
 		if (formData.locationKind === k) return;
@@ -346,6 +468,8 @@
 			category: location.category || 'custom',
 			isActive: location.isActive !== undefined ? location.isActive : true,
 			locationKind: effectiveLocationKind(location),
+			geoLevel: isGeoLevel(location.geoLevel) ? location.geoLevel : '',
+			parentId: location.parentId || '',
 			areaBounds: location.areaBounds && isValidClientAreaBounds(location.areaBounds) ? { ...location.areaBounds } : null
 		};
 		dialogs.openEdit();
@@ -405,12 +529,15 @@
 	async function findOnMap() {
 		geocodeFlash = '';
 		crudOps.error.set('');
+		const namePart = formData.name?.en?.trim() || formData.name?.he?.trim() || '';
+		const parent = $loaderItems.find((item) => item._id === formData.parentId);
+		const parentPart = parent ? getLocationName(parent) : '';
 		const parts =
 			formData.locationKind === 'area'
-				? [formData.city, formData.country]
+				? [namePart, parentPart, formData.city, formData.country]
 						.map((s) => (typeof s === 'string' ? s.trim() : ''))
 						.filter(Boolean)
-				: [formData.address, formData.city, formData.state, formData.postalCode, formData.country]
+				: [namePart, parentPart, formData.address, formData.city, formData.state, formData.postalCode, formData.country]
 						.map((s) => (typeof s === 'string' ? s.trim() : ''))
 						.filter(Boolean);
 		if (!parts.length && !formData.placeId?.trim()) {
@@ -572,6 +699,8 @@
 					placeId: o.placeId,
 					category: o.category,
 					locationKind: o.locationKind === 'area' ? 'area' : 'place',
+					geoLevel: o.geoLevel,
+					parentId: typeof o.parentId === 'string' ? o.parentId : undefined,
 					areaBounds: o.areaBounds,
 					isActive: o.isActive !== false
 				};
@@ -721,8 +850,22 @@
 					<p class="text-(--color-surface-600-400)">{$t('admin.startByAddingFirstLocation')}</p>
 				</div>
 			{:else}
+				{@const grouped = groupLocations($loaderItems)}
+				{#if grouped.roots.length > 0}
+					<div class="mb-6 space-y-1">
+						{#each grouped.roots as node (node.location._id)}
+							{@render treeNode(node, 0)}
+						{/each}
+					</div>
+				{/if}
+				{#if grouped.loose.length > 0}
+					{#if grouped.roots.length > 0}
+						<h2 class="mb-3 text-sm font-semibold text-(--color-surface-800-200)">
+							{$t('admin.locationHierarchyOther')}
+						</h2>
+					{/if}
 				<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-					{#each $loaderItems as location}
+					{#each grouped.loose as location}
 						{@const kind = effectiveLocationKind(location)}
 						{@const areaLine = formatCityCountryLine(location)}
 						{@const areaOsmUrl = kind === 'area' ? areaQueryStaticMapUrl(location) : null}
@@ -894,10 +1037,99 @@
 						</div>
 					{/each}
 				</div>
+				{/if}
 			{/if}
 		</div>
 	</div>
 </div>
+
+{#snippet hierarchyFields()}
+	<div>
+		<label for="location-level" class="block text-sm font-medium text-(--color-surface-800-200) mb-2">
+			{$t('admin.locationLevelLabel')}
+		</label>
+		<select
+			id="location-level"
+			class="w-full px-3 py-2 border border-surface-300-700 rounded-md shadow-sm focus:ring-2 focus:ring-(--color-primary-500) focus:border-(--color-primary-500)"
+			value={formData.geoLevel}
+			onchange={(event) => setFormLevel((event.currentTarget as HTMLSelectElement).value as GeoLevel | '')}
+		>
+			<option value="">{$t('admin.locationLevelNone')}</option>
+			<option value="continent">{$t('admin.locationLevelContinent')}</option>
+			<option value="country">{$t('admin.locationLevelCountry')}</option>
+			<option value="city">{$t('admin.locationLevelCity')}</option>
+			<option value="town">{$t('admin.locationLevelTown')}</option>
+			<option value="place">{$t('admin.locationLevelPlace')}</option>
+		</select>
+		<p class="text-xs text-(--color-surface-600-400) mt-1">{$t('admin.locationHierarchyHint')}</p>
+	</div>
+	{#if formData.geoLevel && formData.geoLevel !== 'continent'}
+		<div>
+			<label for="location-parent" class="block text-sm font-medium text-(--color-surface-800-200) mb-2">
+				{$t('admin.locationParentLabel')}
+			</label>
+			<select
+				id="location-parent"
+				bind:value={formData.parentId}
+				class="w-full px-3 py-2 border border-surface-300-700 rounded-md shadow-sm focus:ring-2 focus:ring-(--color-primary-500) focus:border-(--color-primary-500)"
+			>
+				<option value="">{$t('admin.locationParentPlaceholder')}</option>
+				{#each parentChoices as parent (parent._id)}
+					<option value={parent._id}>{locationHierarchyLabel(parent, $currentLanguage)}</option>
+				{/each}
+			</select>
+		</div>
+	{/if}
+{/snippet}
+
+{#snippet treeNode(node: LocationTreeNode, depth: number)}
+	<div style="margin-left: {depth * 1.25}rem">
+		<div class="mb-1 flex items-center gap-2 rounded-md border border-surface-200-800 bg-surface-50-950 px-3 py-2">
+			<div class="min-w-0 flex-1">
+				<p class="text-[11px] uppercase tracking-wide text-(--color-surface-500-400)">
+					{$t(levelLabelKey(node.location.geoLevel))}
+				</p>
+				{#if depth === 0 && (node.location.ancestors?.length ?? 0) > 0}
+					<p class="truncate text-xs text-(--color-surface-500-400)">
+						{node.location.ancestors
+							?.map((ancestor) => locationDisplayName(ancestor.name, $currentLanguage))
+							.filter(Boolean)
+							.join(' / ')}
+					</p>
+				{/if}
+				<p class="truncate font-medium text-(--color-surface-950-50)">{getLocationName(node.location)}</p>
+			</div>
+			<span class="shrink-0 text-xs text-(--color-surface-600-400)">
+				{$t('admin.locationUsage').replace('{count}', String(node.location.usageCount ?? 0))}
+			</span>
+			{#if canEditLocation(node.location)}
+				<button
+					type="button"
+					onclick={() => openEditDialog(node.location)}
+					class="p-1 text-(--color-surface-600-400) hover:text-(--color-primary-600) hover:bg-[color-mix(in_oklab,var(--color-primary-500)_14%,transparent)] rounded"
+					aria-label={$t('admin.editLocationAria')}
+				>
+					<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+					</svg>
+				</button>
+				<button
+					type="button"
+					onclick={() => openDeleteDialog(node.location)}
+					class="p-1 text-(--color-surface-600-400) hover:text-red-600 hover:bg-red-50 rounded"
+					aria-label={$t('admin.deleteLocationAria')}
+				>
+					<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+					</svg>
+				</button>
+			{/if}
+		</div>
+	</div>
+	{#each node.children as child (child.location._id)}
+		{@render treeNode(child, depth + 1)}
+	{/each}
+{/snippet}
 
 <!-- Create Dialog -->
 {#if $showCreateDialog}
@@ -935,6 +1167,8 @@
 						</button>
 					</div>
 				</div>
+
+				{@render hierarchyFields()}
 
 				<div>
 					<span class="block text-sm font-medium text-(--color-surface-800-200) mb-2">
@@ -1217,6 +1451,8 @@
 						</button>
 					</div>
 				</div>
+
+				{@render hierarchyFields()}
 
 				<div>
 					<span class="block text-sm font-medium text-(--color-surface-800-200) mb-2">
