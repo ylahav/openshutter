@@ -1,6 +1,6 @@
 {
   "name": "openshutter",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "type": "module",
   "description": "A comprehensive photo gallery management system with multi-storage support",
   "private": true,

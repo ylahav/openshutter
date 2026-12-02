@@ -12,6 +12,8 @@ Groups start **empty**. Photos are assigned from the album grid, the same way as
 2. In **Ungrouped**, select one or more photos.
 3. Click **Add to group** (bulk bar, also under **More**). Pick the group, then **Apply**. The photos move into that group’s accordion.
 
+On a group’s heading, **Select all** checks every photo in that group. The bulk bar (Set location, tags, Find place, and the rest) then applies to that selection. **Select all** again clears just those photos. Ungrouped photos have the same control.
+
 The location is the group’s own place. It does not change the location stored on each photo. The path follows the location hierarchy: continent, then country, then a city, a town, or a place (a place may also sit under a city or town). Locations without a level stay out of that tree until you set one under **Admin → Locations**.
 
 A photo can belong to at most one group. Adding it to a group removes it from any other. Hover a grouped tile and choose **Remove from group** to send it back to Ungrouped.

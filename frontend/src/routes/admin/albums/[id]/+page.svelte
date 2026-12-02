@@ -374,6 +374,21 @@
 			selectedPhotoIds.size === photos.length ? new Set() : new Set(photos.map((p) => p._id));
 	}
 
+	function photoIdsAllSelected(ids: string[]): boolean {
+		return ids.length > 0 && ids.every((id) => selectedPhotoIds.has(id));
+	}
+
+	/** Select every photo in a group, or clear them if they are already selected. */
+	function toggleSelectPhotoIds(ids: string[]) {
+		const next = new Set(selectedPhotoIds);
+		if (photoIdsAllSelected(ids)) {
+			for (const id of ids) next.delete(id);
+		} else {
+			for (const id of ids) next.add(id);
+		}
+		selectedPhotoIds = next;
+	}
+
 	function clearPhotoSelection() {
 		selectedPhotoIds = new Set();
 	}
@@ -1194,7 +1209,7 @@
 
 				{#if selectedPhotoIds.size > 0}
 					<div
-						class="relative z-30 mb-4 overflow-visible rounded-lg border border-[color-mix(in_oklab,var(--color-primary-500)_22%,transparent)] bg-[color-mix(in_oklab,var(--color-primary-500)_10%,transparent)] shadow-sm dark:border-[color-mix(in_oklab,var(--color-primary-400)_25%,transparent)] dark:bg-[color-mix(in_oklab,var(--color-primary-500)_12%,transparent)]"
+						class="sticky top-4 z-40 mb-4 overflow-visible rounded-lg border border-[color-mix(in_oklab,var(--color-primary-500)_22%,transparent)] bg-[color-mix(in_oklab,var(--color-primary-500)_10%,transparent)] shadow-sm dark:border-[color-mix(in_oklab,var(--color-primary-400)_25%,transparent)] dark:bg-[color-mix(in_oklab,var(--color-primary-500)_12%,transparent)]"
 						role="region"
 						aria-label={$t('admin.bulkSelectionBarAria')}
 					>
@@ -1545,9 +1560,9 @@
 						{#each photoGroupLayout.groups as section (section.group._id)}
 							<details class="rounded-lg border border-surface-200-800 bg-(--color-surface-50-950)" open>
 								<summary
-									class="cursor-pointer list-none px-4 py-3 font-medium text-(--color-surface-900-100) marker:content-none [&::-webkit-details-marker]:hidden"
+									class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 font-medium text-(--color-surface-900-100) marker:content-none [&::-webkit-details-marker]:hidden"
 								>
-									<span class="inline-flex items-center gap-2">
+									<span class="inline-flex min-w-0 items-center gap-2">
 										<span class="text-(--color-surface-500-400)" aria-hidden="true">▾</span>
 										{MultiLangUtils.getTextValue(section.group.title, $currentLanguage) || $t('admin.untitledPhotoGroup')}
 										<span class="text-sm font-normal text-(--color-surface-500-400)">
@@ -1562,6 +1577,21 @@
 											{/if}
 										</span>
 									</span>
+									{#if section.photos.length > 0}
+										<button
+											type="button"
+											class="{btnGhostSm} shrink-0"
+											onclick={(event) => {
+												event.preventDefault();
+												event.stopPropagation();
+												toggleSelectPhotoIds(section.photos.map((photo) => photo._id));
+											}}
+										>
+											{photoIdsAllSelected(section.photos.map((photo) => photo._id))
+												? $t('admin.deselectAll')
+												: $t('admin.selectAll')}
+										</button>
+									{/if}
 								</summary>
 								<div class="px-4 pb-4">
 									{#if section.photos.length === 0}
@@ -1577,12 +1607,24 @@
 							</details>
 						{/each}
 						{#if photoGroupLayout.ungrouped.length > 0}
-							<h3 class="pt-2 text-lg font-semibold text-(--color-surface-900-100)">
-								{$t('admin.ungroupedPhotos')}
-								<span class="text-sm font-normal text-(--color-surface-500-400)">
-									({photoGroupLayout.ungrouped.length})
-								</span>
-							</h3>
+							<div class="flex items-center justify-between gap-2 pt-2">
+								<h3 class="text-lg font-semibold text-(--color-surface-900-100)">
+									{$t('admin.ungroupedPhotos')}
+									<span class="text-sm font-normal text-(--color-surface-500-400)">
+										({photoGroupLayout.ungrouped.length})
+									</span>
+								</h3>
+								<button
+									type="button"
+									class={btnGhostSm}
+									onclick={() =>
+										toggleSelectPhotoIds(photoGroupLayout.ungrouped.map((photo) => photo._id))}
+								>
+									{photoIdsAllSelected(photoGroupLayout.ungrouped.map((photo) => photo._id))
+										? $t('admin.deselectAll')
+										: $t('admin.selectAll')}
+								</button>
+							</div>
 							<div class="relative z-0 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 items-start gap-4">
 								{#each photoGroupLayout.ungrouped as photo (photo._id)}
 									{@render photoTile(photo, null)}

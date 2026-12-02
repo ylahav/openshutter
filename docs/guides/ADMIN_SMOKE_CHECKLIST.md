@@ -7,7 +7,7 @@ See also: **[`ADMIN_UI_ROADMAP.md`](../archive/development/ADMIN_UI_ROADMAP.md)*
 ## 1. Shell and navigation
 
 - [ ] Open **`/admin`** — top bar, sidebar, and light/dark toggle render; no visitor pack header/footer.
-- [ ] Sidebar footer shows **Version 1.6.0** (from `package.json`); collapsed sidebar shows `1.6.0`.
+- [ ] Sidebar footer shows **Version 1.7.0** (from `package.json`); collapsed sidebar shows `1.7.0`.
 - [ ] Click each **sidebar** item — route loads without console errors; active state updates.
 - [ ] Trigger a **toast** (e.g. Site config → save, or Templates → create flow) — toast appears and dismisses.
 
