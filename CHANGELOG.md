@@ -1,5 +1,8 @@
 ## [Unreleased]
 
+### Added
+- **Find place from selected photos.** On an album, select photos and choose **More → Find place**. Up to five of them go to Google Cloud Vision (landmark and web detection, no GPS). Confirm a suggested name to reuse or create a location and assign it to the whole selection. Requires `GOOGLE_CLOUD_VISION_API_KEY` on the backend and a billing account on that Google project. Setup: `docs/guides/PHOTO_UPLOAD.md`.
+
 ## [1.6.0] - 2026-12-01
 
 ### Added

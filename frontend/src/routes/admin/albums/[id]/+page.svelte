@@ -131,6 +131,22 @@
 	let showMetadataDialog = $state(false);
 	let locations = $state<Location[]>([]);
 	let selectedLocationId = $state<string | null>(null);
+	type PlaceSuggestion = {
+		name: string;
+		score: number;
+		votes: number;
+		latitude?: number;
+		longitude?: number;
+		source: 'landmark' | 'web';
+	};
+	let showFindPlaceDialog = $state(false);
+	let findPlaceBusy = $state(false);
+	let findPlaceApplying = $state(false);
+	let findPlaceError = $state('');
+	let findPlaceSuggestions = $state<PlaceSuggestion[]>([]);
+	let findPlaceExamined = $state(0);
+	let findPlaceSelectedCount = $state(0);
+	let findPlaceChoice = $state(0);
 	let showTagsDialog = $state(false);
 	let tags = $state<{ _id: string; name: string | { en?: string; he?: string }; category?: string }[]>([]);
 	let selectedTagIds = $state<string[]>([]);
@@ -562,6 +578,102 @@
 	function applyLocation() {
 		if (selectedLocationId !== null) {
 			bulkUpdatePhotos({ location: selectedLocationId });
+		}
+	}
+
+	function locationNameText(location: Location): string {
+		if (typeof location.name === 'string') return location.name;
+		return location.name?.en || location.name?.he || '';
+	}
+
+	function matchingLocation(name: string): Location | undefined {
+		const key = name.trim().toLowerCase();
+		return locations.find((location) => locationNameText(location).trim().toLowerCase() === key);
+	}
+
+	async function openFindPlaceDialog() {
+		if (selectedPhotoIds.size === 0 || findPlaceBusy) return;
+		showFindPlaceDialog = true;
+		findPlaceBusy = true;
+		void loadLocations();
+		findPlaceError = '';
+		findPlaceSuggestions = [];
+		findPlaceChoice = 0;
+		findPlaceSelectedCount = selectedPhotoIds.size;
+		findPlaceExamined = 0;
+		try {
+			const response = await fetch('/api/admin/photos/find-place', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				credentials: 'include',
+				body: JSON.stringify({ photoIds: Array.from(selectedPhotoIds) })
+			});
+			const result = await response.json().catch(() => ({}));
+			if (!response.ok || result.success === false) {
+				findPlaceError = result.error || $t('admin.findPlaceFailed');
+				return;
+			}
+			const data = result.data ?? {};
+			findPlaceSuggestions = Array.isArray(data.suggestions) ? data.suggestions : [];
+			findPlaceExamined = Number(data.examined) || 0;
+			findPlaceSelectedCount = Number(data.selected) || selectedPhotoIds.size;
+			if (findPlaceSuggestions.length === 0) {
+				findPlaceError = data.error || $t('admin.findPlaceNone');
+			}
+		} catch (err) {
+			findPlaceError = err instanceof Error ? err.message : $t('admin.findPlaceFailed');
+		} finally {
+			findPlaceBusy = false;
+		}
+	}
+
+	async function applyFindPlace() {
+		const suggestion = findPlaceSuggestions[findPlaceChoice];
+		if (!suggestion || findPlaceApplying) return;
+		findPlaceApplying = true;
+		findPlaceError = '';
+		try {
+			if (locations.length === 0) await loadLocations();
+			let locationId = matchingLocation(suggestion.name)?._id;
+			if (!locationId) {
+				const response = await fetch('/api/admin/locations', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					credentials: 'include',
+					body: JSON.stringify({
+						name: { en: suggestion.name },
+						category: suggestion.source === 'landmark' ? 'landmark' : 'custom',
+						locationKind: 'place',
+						isActive: true,
+						coordinates:
+							suggestion.latitude != null && suggestion.longitude != null
+								? { latitude: suggestion.latitude, longitude: suggestion.longitude }
+								: undefined
+					})
+				});
+				const created = await response.json().catch(() => ({}));
+				if (!response.ok || created.success === false) {
+					await loadLocations();
+					locationId = matchingLocation(suggestion.name)?._id;
+					if (!locationId) {
+						findPlaceError = created.error || $t('admin.findPlaceFailed');
+						return;
+					}
+				} else {
+					locationId = created.data?._id;
+				}
+			}
+			if (!locationId) {
+				findPlaceError = $t('admin.findPlaceFailed');
+				return;
+			}
+			showFindPlaceDialog = false;
+			await loadLocations();
+			await bulkUpdatePhotos({ location: locationId });
+		} catch (err) {
+			findPlaceError = err instanceof Error ? err.message : $t('admin.findPlaceFailed');
+		} finally {
+			findPlaceApplying = false;
 		}
 	}
 
@@ -1185,6 +1297,17 @@
 											class="block w-full px-3 py-2 text-left text-sm hover:bg-(--color-surface-100-900)"
 											onclick={() => {
 												(document.activeElement as HTMLElement)?.blur?.();
+												void openFindPlaceDialog();
+											}}
+											disabled={isBulkUpdating || findPlaceBusy}
+										>
+											{$t('admin.findPlace')}
+										</button>
+										<button
+											type="button"
+											class="block w-full px-3 py-2 text-left text-sm hover:bg-(--color-surface-100-900)"
+											onclick={() => {
+												(document.activeElement as HTMLElement)?.blur?.();
 												openMetadataDialog();
 											}}
 											disabled={isBulkUpdating}
@@ -1703,6 +1826,64 @@
 		</div>
 	</div>
 </div>
+{/if}
+
+<!-- Find place from the photos themselves (no GPS) -->
+{#if showFindPlaceDialog}
+	<div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+		<div class="card preset-outlined-surface-200-800 bg-surface-50-950 p-6 max-w-md w-full mx-4">
+			<h3 class="text-lg font-semibold mb-2">
+				{$t('admin.findPlaceTitle').replace('{count}', String(findPlaceSelectedCount))}
+			</h3>
+			{#if findPlaceBusy}
+				<p class="text-sm text-(--color-surface-600-400) mb-4">{$t('admin.findPlaceSearching')}</p>
+			{:else}
+				<p class="text-sm text-(--color-surface-600-400) mb-4">
+					{$t('admin.findPlaceExamined')
+						.replace('{examined}', String(findPlaceExamined))
+						.replace('{selected}', String(findPlaceSelectedCount))}
+				</p>
+				{#if findPlaceError}
+					<p class="mb-4 text-sm text-red-700 dark:text-red-300">{findPlaceError}</p>
+				{/if}
+				{#if findPlaceSuggestions.length > 0}
+					<div class="mb-4 space-y-2">
+						{#each findPlaceSuggestions as suggestion, index (suggestion.name)}
+							<label class="flex items-start gap-2 rounded-md border border-surface-200-800 p-2 cursor-pointer">
+								<input type="radio" name="find-place" checked={findPlaceChoice === index} onchange={() => (findPlaceChoice = index)} />
+								<span class="text-sm text-(--color-surface-950-50)">
+									{suggestion.name}
+									<span class="block text-xs text-(--color-surface-500-400)">
+										{matchingLocation(suggestion.name) ? $t('admin.findPlaceExisting') : $t('admin.findPlaceNew')}
+									</span>
+								</span>
+							</label>
+						{/each}
+					</div>
+				{/if}
+			{/if}
+			<div class="flex justify-end gap-2">
+				<button
+					type="button"
+					onclick={() => {
+						showFindPlaceDialog = false;
+					}}
+					class="{adminBtnSecondary} {adminRingPrimary}"
+					disabled={findPlaceApplying}
+				>
+					{$t('admin.cancel')}
+				</button>
+				<button
+					type="button"
+					onclick={() => void applyFindPlace()}
+					disabled={findPlaceBusy || findPlaceApplying || findPlaceSuggestions.length === 0}
+					class="{adminBtnPrimarySm} {adminRingPrimary} disabled:opacity-50"
+				>
+					{findPlaceApplying ? $t('admin.applying') : $t('admin.findPlaceAssign')}
+				</button>
+			</div>
+		</div>
+	</div>
 {/if}
 
 <!-- Tags Selection Dialog -->

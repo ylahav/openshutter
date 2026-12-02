@@ -128,7 +128,7 @@ Critical vars:
 | `BACKEND_URL` | frontend (prod) | Where the frontend server reaches the NestJS API |
 | `BODY_SIZE_LIMIT` | frontend (prod) | `500M` for MP4 uploads (100M is fine if only photos). Video uploads bypass this via the direct-to-storage presigned flow, but the buffered `/api/videos/upload` fallback still respects it. |
 
-Google Maps, email (SMTP), and Google OAuth callback URL are optional backend vars — see `backend/env.example`.
+Google Maps, Cloud Vision (`GOOGLE_CLOUD_VISION_API_KEY`, used by AI tags and album **Find place**; the Google project must have billing enabled), email (SMTP), and Google OAuth callback URL are optional backend vars — see `backend/env.example`.
 
 ## Roles
 

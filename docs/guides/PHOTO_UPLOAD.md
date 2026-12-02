@@ -266,6 +266,19 @@ OpenShutter supports configurable EXIF display, per-photo and bulk re-extraction
 - **Per photo**: Photo edit → EXIF → "Re-extract from file".
 - **Bulk**: Album page → select photos → "Re-extract EXIF". API: `POST /api/admin/photos/bulk/re-extract-exif` with `{ photoIds: string[] }`.
 
+### Find a place from the pictures
+
+On `/admin/albums/:id`, select photos and choose **More → Find place**. This does not use GPS. The server sends up to five of the selected files to Google Cloud Vision (`LANDMARK_DETECTION` and web best-guess) and shows the names the photos agree on. Confirming reuses a location with that name, or creates one, then assigns it to every selected photo. API: `POST /api/admin/photos/find-place` with `{ photoIds: string[] }`.
+
+The key is not in the repo. Create it in Google Cloud Console, then put it in `backend/.env` (production: the Nest process env, not the frontend):
+
+1. Enable **Cloud Vision API** for the project ([API library](https://console.cloud.google.com/apis/library)).
+2. **APIs & Services → Credentials → Create credentials → API key**. Restrict the key to the Cloud Vision API.
+3. Link a billing account to that project. Vision refuses calls with HTTP 403 until billing is enabled, even though the first 1,000 image units each month are free. Wait a few minutes after enabling billing.
+4. Set `GOOGLE_CLOUD_VISION_API_KEY` and restart the backend.
+
+This is the same key as AI tag suggestions. It is not `GOOGLE_MAPS_API_KEY`.
+
 ### Rotate & thumbnails
 
 - **Rotate**: Photo edit → 90° CCW/CW/180°. API: `POST /api/admin/photos/:id/rotate` with `{ angle: 90 | -90 | 180 }`.

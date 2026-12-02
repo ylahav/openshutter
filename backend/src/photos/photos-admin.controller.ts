@@ -39,6 +39,7 @@ import sharp from 'sharp';
 import { ImageCompressionService } from '../services/image-compression';
 import { buildPublicUrl, extractStorageServePath } from '../services/storage/storage-serve-url';
 import { XmpSidecarService } from '../services/stag/xmp-sidecar.service';
+import { samplePhotoIds, votePlaces, type PlaceHit } from './find-place';
 
 /**
  * Build the URL stored in `Photo.storage.url` (and thumbnail map values) for admin
@@ -731,6 +732,101 @@ export class PhotosAdminController {
 				`Failed to bulk update photos: ${error instanceof Error ? error.message : 'Unknown error'}`
 			);
 		}
+	}
+
+	/**
+	 * Look at a few of the selected photos (no GPS) and suggest a place name.
+	 * Path: POST /api/admin/photos/find-place
+	 */
+	@Post('find-place')
+	async findPlace(@Body() body: { photoIds?: string[] }, @Req() req: Request) {
+		const photoIds = Array.isArray(body?.photoIds) ? body.photoIds.map((id) => String(id)) : [];
+		if (photoIds.length === 0) {
+			throw new BadRequestException('photoIds must be a non-empty array');
+		}
+		if (photoIds.length > 200) {
+			throw new BadRequestException('Select at most 200 photos');
+		}
+
+		await connectDB();
+		const db = mongoose.connection.db;
+		if (!db) throw new InternalServerErrorException('Database connection not established');
+
+		const sampled = samplePhotoIds(photoIds, 5);
+		const objectIds = sampled.map((id) => {
+			if (!Types.ObjectId.isValid(id)) {
+				throw new BadRequestException(`Invalid photo ID format: ${id}`);
+			}
+			return new Types.ObjectId(id);
+		});
+		const photos = await db.collection('photos').find({ _id: { $in: objectIds } }).toArray();
+		await this.assertOwnerCanAccessPhotos(req, photos, db);
+
+		const { GoogleVisionProvider } = await import('../services/ai-tagging/providers/google-vision.provider');
+		const vision = new GoogleVisionProvider();
+		if (!(await vision.isAvailable())) {
+			throw new BadRequestException(
+				'Google Cloud Vision is not configured. Set GOOGLE_CLOUD_VISION_API_KEY on the backend.',
+			);
+		}
+
+		const path = require('path');
+		const fs = require('fs').promises;
+		const os = require('os');
+		const storageManager = StorageManager.getInstance();
+		const perPhoto: PlaceHit[][] = [];
+		let failed = 0;
+		let lastError = '';
+
+		for (const photo of photos) {
+			const storage = photo.storage || {};
+			const provider = storage.provider || 'local';
+			let resolvedPath = '';
+			if (typeof storage.path === 'string' && storage.path.trim()) {
+				resolvedPath = storage.path.trim();
+			} else if (typeof storage.url === 'string') {
+				resolvedPath = extractStorageServePath(storage.url) ?? '';
+			}
+			if (!resolvedPath) {
+				failed++;
+				continue;
+			}
+			let tempFilePath: string | null = null;
+			try {
+				const pctx = await storageCtxForPhoto(db, photo);
+				const fileBuffer = await storageManager.getPhotoBuffer(provider as any, resolvedPath, pctx);
+				if (!fileBuffer) {
+					failed++;
+					continue;
+				}
+				const ext = path.extname(resolvedPath) || '.jpg';
+				const writtenPath = String(
+					path.join(os.tmpdir(), `find-place-${Date.now()}-${Math.random().toString(36).slice(2)}${ext}`),
+				);
+				tempFilePath = writtenPath;
+				await fs.writeFile(writtenPath, fileBuffer);
+				perPhoto.push(await vision.detectPlaces(writtenPath));
+			} catch (err) {
+				failed++;
+				lastError = err instanceof Error ? err.message : String(err);
+				this.logger.warn(`find-place skipped ${photo._id}: ${lastError}`);
+			} finally {
+				if (tempFilePath) {
+					await fs.unlink(tempFilePath).catch(() => undefined);
+				}
+			}
+		}
+
+		return {
+			success: true,
+			data: {
+				suggestions: votePlaces(perPhoto),
+				examined: perPhoto.length,
+				failed,
+				selected: photoIds.length,
+				error: perPhoto.length === 0 ? lastError : '',
+			},
+		};
 	}
 
 	/**

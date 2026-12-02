@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { BaseAIProvider } from './base.provider';
 import { TagSuggestion, SuggestTagsOptions } from '../types';
+import type { PlaceHit } from '../../../photos/find-place';
 import * as fs from 'fs/promises';
 import sharp from 'sharp';
 
@@ -197,5 +198,80 @@ export class GoogleVisionProvider extends BaseAIProvider {
       this.logger.error(`Error calling Google Vision API: ${error instanceof Error ? error.message : String(error)}`);
       throw error;
     }
+  }
+
+  /**
+   * Landmark + web "best guess" for a photo, the visual equivalent of asking
+   * Google where the picture was taken. Does not use GPS.
+   */
+  async detectPlaces(imagePath: string): Promise<PlaceHit[]> {
+    const apiKey = this.getApiKey();
+    if (!apiKey) {
+      throw new Error('Google Cloud Vision API key not configured (GOOGLE_CLOUD_VISION_API_KEY).');
+    }
+    const imageBuffer = await fs.readFile(imagePath);
+    const jpeg = await sharp(imageBuffer)
+      .rotate()
+      .resize({
+        width: this.maxVisionDimension,
+        height: this.maxVisionDimension,
+        fit: 'inside',
+        withoutEnlargement: true,
+      })
+      .jpeg({ quality: 85, mozjpeg: true })
+      .toBuffer();
+
+    const url = `https://vision.googleapis.com/v1/images:annotate?key=${encodeURIComponent(apiKey)}`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        requests: [
+          {
+            image: { content: jpeg.toString('base64') },
+            features: [
+              { type: 'LANDMARK_DETECTION', maxResults: 5 },
+              { type: 'WEB_DETECTION', maxResults: 5 },
+            ],
+          },
+        ],
+      }),
+    });
+    const rawText = await res.text();
+    let data: any;
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      throw new Error(`Google Vision API returned invalid JSON (HTTP ${res.status})`);
+    }
+    if (!res.ok) {
+      const msg = data?.error?.message || rawText.slice(0, 300);
+      throw new Error(`Google Vision API error (${res.status}): ${msg}`);
+    }
+    const err = data.responses?.[0]?.error;
+    if (err) throw new Error(err.message || 'Google Vision API returned an error');
+
+    const response = data.responses?.[0] || {};
+    const hits: PlaceHit[] = [];
+    for (const item of response.landmarkAnnotations || []) {
+      const name = typeof item.description === 'string' ? item.description.trim() : '';
+      if (!name) continue;
+      const loc = item.locations?.[0]?.latLng;
+      const lat = typeof loc?.latitude === 'number' ? loc.latitude : undefined;
+      const lng = typeof loc?.longitude === 'number' ? loc.longitude : undefined;
+      hits.push({
+        name,
+        score: typeof item.score === 'number' ? item.score : 0.5,
+        latitude: lat,
+        longitude: lng,
+        source: 'landmark',
+      });
+    }
+    for (const item of response.webDetection?.bestGuessLabels || []) {
+      const name = typeof item.label === 'string' ? item.label.trim() : '';
+      if (!name) continue;
+      hits.push({ name, score: 0.6, source: 'web' });
+    }
+    return hits;
   }
 }

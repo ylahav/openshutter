@@ -33,6 +33,7 @@ Copy from `backend/env.example` if needed. Important keys:
 | `PORT` | Nest listen port (default `5000`) |
 | `AUTH_JWT_SECRET` | Shared secret for JWT (must match frontend where applicable) |
 | `FRONTEND_URL` | Browser origin(s) for CORS (e.g. `http://localhost:4000`) |
+| `GOOGLE_CLOUD_VISION_API_KEY` | Optional. Cloud Vision key for AI tags and album **Find place**. Enable the Vision API and billing on that Google project, then restart the backend. Not the same as `GOOGLE_MAPS_API_KEY`. |
 
 ### Frontend (`frontend/.env.development` or equivalent)
 
