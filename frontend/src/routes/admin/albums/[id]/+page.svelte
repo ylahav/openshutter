@@ -102,6 +102,7 @@
 		'inline-flex items-center justify-center rounded-md border border-red-300/70 bg-transparent px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 dark:border-red-800/80 dark:text-red-300 dark:hover:bg-red-950/40 transition-colors';
 
 	let album = $state<Album | null>(null);
+	let childAlbums = $state<Array<{ _id: string; name?: Album['name']; order?: number }>>([]);
 	let photos = $state<Photo[]>([]);
 	let videos = $state<Array<{ _id: string; filename?: string; originalFilename?: string; title?: any; size?: number; duration?: number; dimensions?: { width?: number; height?: number }; storage?: { url?: string }; poster?: { url?: string } }>>([]);
 	let loading = $state(true);
@@ -173,6 +174,26 @@
 
 	// Photo URL function is now imported from shared utility
 	// Using empty string fallback for admin pages (as per original implementation)
+
+	async function loadChildAlbums() {
+		try {
+			const response = await fetch(`/api/admin/albums?parentId=${encodeURIComponent(albumId)}&t=${Date.now()}`, {
+				cache: 'no-store',
+			});
+			if (!response.ok) {
+				childAlbums = [];
+				return;
+			}
+			const result = await response.json();
+			const list = Array.isArray(result) ? result : Array.isArray(result?.data) ? result.data : [];
+			childAlbums = list
+				.filter((item: { _id?: string }) => item?._id)
+				.sort((a: { order?: number }, b: { order?: number }) => (a.order ?? 0) - (b.order ?? 0));
+		} catch (err) {
+			logger.error('Failed to load child albums:', err);
+			childAlbums = [];
+		}
+	}
 
 	async function loadAlbum() {
 		try {
@@ -1040,7 +1061,7 @@
 	});
 
 	onMount(async () => {
-		await Promise.all([loadAlbum(), loadPhotos(), loadVideos(), loadLocations()]);
+		await Promise.all([loadAlbum(), loadPhotos(), loadVideos(), loadLocations(), loadChildAlbums()]);
 	});
 
 	onDestroy(() => {
@@ -1168,6 +1189,19 @@
 					aria-label={$t('admin.albumDescriptionNote')}
 				>
 					{@html MultiLangUtils.getHTMLValue(album.description, $currentLanguage) || ''}
+				</div>
+			{/if}
+
+			{#if childAlbums.length > 0}
+				<div class="card preset-outlined-surface-200-800 bg-surface-50-950 mb-6 p-6">
+					<h2 class="text-2xl font-bold text-(--color-surface-950-50)">{$t('admin.childAlbums')}</h2>
+					<div class="mt-4 flex flex-wrap gap-2">
+						{#each childAlbums as child (child._id)}
+							<a href="/admin/albums/{child._id}" class={btnGhost}>
+								{MultiLangUtils.getTextValue(child.name, $currentLanguage) || $t('admin.albumFallbackTitle')}
+							</a>
+						{/each}
+					</div>
 				</div>
 			{/if}
 
