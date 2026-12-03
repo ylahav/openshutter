@@ -1375,7 +1375,7 @@ export class AlbumsService {
   >(groups: T[]) {
     const ready = {
       isPublished: true,
-      processingStatus: { $nin: ['pending', 'processing', 'failed'] },
+      processingStatus: { $nin: ['pending', 'processing', 'failed'] as const },
     };
     const explicitIds = [
       ...new Set(
