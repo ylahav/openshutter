@@ -25,9 +25,9 @@
 		allowedParentLevels,
 		isGeoLevel,
 		locationDisplayName,
-		locationHierarchyLabel,
 		type GeoLevel
 	} from '$lib/utils/location-hierarchy';
+	import LocationCascadeSelect from '$lib/components/admin/LocationCascadeSelect.svelte';
 
 	let { data }: { data: PageData } = $props();
 
@@ -143,7 +143,7 @@
 			const payload: Partial<Location> = { ...rest };
 			const level = isGeoLevel(data.geoLevel) ? data.geoLevel : '';
 			const kind: 'place' | 'area' = level
-				? level === 'place'
+				? level === 'name'
 					? 'place'
 					: 'area'
 				: data.locationKind === 'area'
@@ -151,7 +151,7 @@
 					: 'place';
 			payload.locationKind = kind;
 			payload.geoLevel = level || '';
-			payload.parentId = level && level !== 'continent' ? data.parentId || '' : '';
+			payload.parentId = level && allowedParentLevels(level) ? data.parentId || '' : '';
 			if (kind === 'area') {
 				delete (payload as { coordinates?: unknown }).coordinates;
 				delete (payload as { address?: unknown }).address;
@@ -242,6 +242,7 @@
 	let searchTerm = $state('');
 	let categoryFilter = $state('all');
 	let editingLocation = $state<Location | null>(null);
+	let parentPickerId = $state('');
 	let locationToDelete = $state<Location | null>(null);
 	let importExportBusy = $state(false);
 	let geocodeBusy = $state(false);
@@ -320,27 +321,34 @@
 		formData.geoLevel = level;
 		if (!level) {
 			formData.parentId = '';
+			parentPickerId = '';
 			return;
 		}
-		if (level === 'place') setFormKind('place');
+		if (level === 'name') setFormKind('place');
 		else setFormKind('area');
-		if (level === 'continent') {
+		if (allowedParentLevels(level) === null) {
 			formData.parentId = '';
+			parentPickerId = '';
 			return;
 		}
 		const allowed = allowedParentLevels(level) ?? [];
 		const parent = $loaderItems.find((item) => item._id === formData.parentId);
 		if (!parent?.geoLevel || !allowed.includes(parent.geoLevel)) formData.parentId = '';
+		parentPickerId = formData.parentId;
 	}
 
 	function levelLabelKey(level: string | undefined): string {
 		switch (level) {
-			case 'continent':
-				return 'admin.locationLevelContinent';
 			case 'country':
 				return 'admin.locationLevelCountry';
+			case 'state':
+				return 'admin.locationLevelState';
 			case 'city':
 				return 'admin.locationLevelCity';
+			case 'name':
+				return 'admin.locationLevelName';
+			case 'continent':
+				return 'admin.locationLevelContinent';
 			case 'town':
 				return 'admin.locationLevelTown';
 			case 'place':
@@ -384,10 +392,13 @@
 		};
 	}
 
-	const parentChoices = $derived.by(() => {
+	const parentPickerLocations = $derived.by(() => {
 		const level = formData.geoLevel;
-		if (!isGeoLevel(level) || level === 'continent') return [];
-		const allowed = allowedParentLevels(level) ?? [];
+		if (!isGeoLevel(level) || allowedParentLevels(level) === null) return [];
+		const needed = allowedParentLevels(level) ?? [];
+		const wanted = new Set<string>(needed);
+		if (needed.includes('state') || needed.includes('city')) wanted.add('country');
+		if (needed.includes('city')) wanted.add('state');
 		const blocked = new Set<string>();
 		if (editingLocation) {
 			const childrenOf = new Map<string, string[]>();
@@ -405,12 +416,23 @@
 				for (const childId of childrenOf.get(id) ?? []) stack.push(childId);
 			}
 		}
-		return $loaderItems
-			.filter((item) => item.geoLevel && allowed.includes(item.geoLevel) && !blocked.has(item._id))
-			.sort((a, b) =>
-				locationHierarchyLabel(a, $currentLanguage).localeCompare(locationHierarchyLabel(b, $currentLanguage))
-			);
+		return $loaderItems.filter((item) => item.geoLevel && wanted.has(item.geoLevel) && !blocked.has(item._id));
 	});
+
+	function parentDepth(level: string): 'country' | 'state' | 'city' {
+		if (!isGeoLevel(level)) return 'city';
+		const needed = allowedParentLevels(level)?.[0];
+		if (needed === 'country' || needed === 'state' || needed === 'city') return needed;
+		return 'city';
+	}
+
+	function chooseParent(id: string) {
+		parentPickerId = id;
+		const level = formData.geoLevel;
+		const needed = isGeoLevel(level) ? (allowedParentLevels(level) ?? []) : [];
+		const picked = $loaderItems.find((item) => item._id === id);
+		formData.parentId = picked?.geoLevel && needed.includes(picked.geoLevel) ? id : '';
+	}
 
 	function setFormKind(k: 'place' | 'area') {
 		if (formData.locationKind === k) return;
@@ -450,6 +472,13 @@
 		crudOps.error.set('');
 	}
 
+	function storedLevel(level: string | undefined): GeoLevel | '' {
+		if (level === 'town') return 'city';
+		if (level === 'place') return 'name';
+		if (level === 'continent') return 'country';
+		return isGeoLevel(level) ? level : '';
+	}
+
 	function openEditDialog(location: Location) {
 		editingLocation = location;
 		formData = {
@@ -468,10 +497,11 @@
 			category: location.category || 'custom',
 			isActive: location.isActive !== undefined ? location.isActive : true,
 			locationKind: effectiveLocationKind(location),
-			geoLevel: isGeoLevel(location.geoLevel) ? location.geoLevel : '',
+			geoLevel: '',
 			parentId: location.parentId || '',
 			areaBounds: location.areaBounds && isValidClientAreaBounds(location.areaBounds) ? { ...location.areaBounds } : null
 		};
+		setFormLevel(storedLevel(location.geoLevel));
 		dialogs.openEdit();
 		geocodeFlash = '';
 		crudOps.error.set('');
@@ -520,6 +550,35 @@
 		const la = Number(location.coordinates!.latitude);
 		const lo = Number(location.coordinates!.longitude);
 		return `https://staticmap.openstreetmap.de/staticmap.php?center=${la},${lo}&zoom=14&size=280x128&markers=${la},${lo},red-pushpin`;
+	}
+
+	function parsedFormCoords(): { latitude: number; longitude: number } | null {
+		const latitude = Number(formData.coordinates.latitude);
+		const longitude = Number(formData.coordinates.longitude);
+		if (
+			!Number.isFinite(latitude) ||
+			!Number.isFinite(longitude) ||
+			latitude < -90 ||
+			latitude > 90 ||
+			longitude < -180 ||
+			longitude > 180
+		) {
+			return null;
+		}
+		return { latitude, longitude };
+	}
+
+	function osmOpenUrl(latitude: number, longitude: number): string {
+		return `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=16/${latitude}/${longitude}`;
+	}
+
+	function osmEmbedUrl(latitude: number, longitude: number): string {
+		const pad = 0.01;
+		const west = Math.max(-180, longitude - pad);
+		const east = Math.min(180, longitude + pad);
+		const south = Math.max(-90, latitude - pad);
+		const north = Math.min(90, latitude + pad);
+		return `https://www.openstreetmap.org/export/embed.html?bbox=${west},${south},${east},${north}&layer=mapnik&marker=${latitude},${longitude}`;
 	}
 
 	function isLocationUnused(location: Location): boolean {
@@ -872,7 +931,13 @@
 						<div class="card preset-outlined-surface-200-800 bg-surface-50-950 p-4 flex gap-3">
 							<div class="shrink-0 w-24 sm:w-28">
 								{#if kind === 'place' && hasValidMapCoords(location)}
-									<div class="relative rounded-lg overflow-hidden ring-1 ring-surface-200-800 bg-(--color-surface-100-900)">
+									<a
+										href={osmOpenUrl(Number(location.coordinates!.latitude), Number(location.coordinates!.longitude))}
+										target="_blank"
+										rel="noopener noreferrer"
+										class="relative block rounded-lg overflow-hidden ring-1 ring-surface-200-800 bg-(--color-surface-100-900)"
+										aria-label={$t('admin.locationOpenMap')}
+									>
 										<img
 											src={locationStaticMapUrl(location)}
 											alt=""
@@ -881,9 +946,9 @@
 											referrerpolicy="no-referrer"
 										/>
 										<p class="px-1 py-0.5 text-[9px] leading-tight text-(--color-surface-600-400) bg-(--color-surface-50-950)/90">
-											{$t('admin.locationMapAttribution')}
+											{$t('admin.locationOpenMap')}
 										</p>
-									</div>
+									</a>
 								{:else if kind === 'area' && hasAreaMapThumbnail(location) && location.areaBounds}
 									<div class="relative rounded-lg overflow-hidden ring-1 ring-surface-200-800 bg-(--color-surface-100-900)">
 										<img
@@ -1055,29 +1120,27 @@
 			onchange={(event) => setFormLevel((event.currentTarget as HTMLSelectElement).value as GeoLevel | '')}
 		>
 			<option value="">{$t('admin.locationLevelNone')}</option>
-			<option value="continent">{$t('admin.locationLevelContinent')}</option>
 			<option value="country">{$t('admin.locationLevelCountry')}</option>
+			<option value="state">{$t('admin.locationLevelState')}</option>
 			<option value="city">{$t('admin.locationLevelCity')}</option>
-			<option value="town">{$t('admin.locationLevelTown')}</option>
-			<option value="place">{$t('admin.locationLevelPlace')}</option>
+			<option value="name">{$t('admin.locationLevelName')}</option>
 		</select>
 		<p class="text-xs text-(--color-surface-600-400) mt-1">{$t('admin.locationHierarchyHint')}</p>
 	</div>
-	{#if formData.geoLevel && formData.geoLevel !== 'continent'}
+	{#if isGeoLevel(formData.geoLevel) && allowedParentLevels(formData.geoLevel)}
 		<div>
-			<label for="location-parent" class="block text-sm font-medium text-(--color-surface-800-200) mb-2">
+			<p class="mb-2 block text-sm font-medium text-(--color-surface-800-200)">
 				{$t('admin.locationParentLabel')}
-			</label>
-			<select
-				id="location-parent"
-				bind:value={formData.parentId}
-				class="w-full px-3 py-2 border border-surface-300-700 rounded-md shadow-sm focus:ring-2 focus:ring-(--color-primary-500) focus:border-(--color-primary-500)"
-			>
-				<option value="">{$t('admin.locationParentPlaceholder')}</option>
-				{#each parentChoices as parent (parent._id)}
-					<option value={parent._id}>{locationHierarchyLabel(parent, $currentLanguage)}</option>
-				{/each}
-			</select>
+			</p>
+			<LocationCascadeSelect
+				idPrefix="location-parent"
+				locations={parentPickerLocations}
+				value={parentPickerId}
+				deepest={parentDepth(formData.geoLevel)}
+				includeOther={false}
+				useFields={false}
+				onSelect={chooseParent}
+			/>
 		</div>
 	{/if}
 {/snippet}
@@ -1102,6 +1165,16 @@
 			<span class="shrink-0 text-xs text-(--color-surface-600-400)">
 				{$t('admin.locationUsage').replace('{count}', String(node.location.usageCount ?? 0))}
 			</span>
+			{#if hasValidMapCoords(node.location)}
+				<a
+					href={osmOpenUrl(Number(node.location.coordinates!.latitude), Number(node.location.coordinates!.longitude))}
+					target="_blank"
+					rel="noopener noreferrer"
+					class="shrink-0 text-xs font-medium text-(--color-primary-700) hover:underline"
+				>
+					{$t('admin.locationOpenMap')}
+				</a>
+			{/if}
 			{#if canEditLocation(node.location)}
 				<button
 					type="button"
@@ -1129,6 +1202,27 @@
 	{#each node.children as child (child.location._id)}
 		{@render treeNode(child, depth + 1)}
 	{/each}
+{/snippet}
+
+{#snippet coordinateMap()}
+	{#if parsedFormCoords()}
+		{@const coords = parsedFormCoords()}
+		<div class="space-y-2">
+			<iframe
+				title={$t('admin.locationOpenMap')}
+				class="h-52 w-full rounded-md border border-surface-200-800"
+				src={osmEmbedUrl(coords!.latitude, coords!.longitude)}
+			></iframe>
+			<a
+				href={osmOpenUrl(coords!.latitude, coords!.longitude)}
+				target="_blank"
+				rel="noopener noreferrer"
+				class="inline-block text-sm font-medium text-(--color-primary-700) hover:underline"
+			>
+				{$t('admin.locationOpenMap')}
+			</a>
+		</div>
+	{/if}
 {/snippet}
 
 <!-- Create Dialog -->
@@ -1297,6 +1391,8 @@
 						/>
 					</div>
 				</div>
+
+				{@render coordinateMap()}
 
 				<div>
 					<label for="place-id-create" class="block text-sm font-medium text-(--color-surface-800-200) mb-2">
@@ -1581,6 +1677,8 @@
 						/>
 					</div>
 				</div>
+
+				{@render coordinateMap()}
 
 				<div>
 					<label for="place-id-edit" class="block text-sm font-medium text-(--color-surface-800-200) mb-2">

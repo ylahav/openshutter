@@ -27,8 +27,8 @@ export interface Person {
 
 export interface Location {
   _id: string
-  /** continent → country → city | town, or a place under one of those. */
-  geoLevel?: 'continent' | 'country' | 'city' | 'town' | 'place'
+  /** country → state → city → name. */
+  geoLevel?: 'country' | 'state' | 'city' | 'name'
   parentId?: string | null
   ancestors?: Array<{ _id: string; name?: { en?: string; he?: string }; geoLevel?: string }>
   name: { en?: string; he?: string }

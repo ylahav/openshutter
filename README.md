@@ -2,7 +2,7 @@
 
 A comprehensive photo gallery management system with multi-storage support, advanced organization features, and beautiful presentations.
 
-**Version 1.7.0** — also shown at the bottom of the admin left sidebar. Release notes: [`CHANGELOG.md`](./CHANGELOG.md).
+**Version 1.7.2** — also shown at the bottom of the admin left sidebar. Release notes: [`CHANGELOG.md`](./CHANGELOG.md).
 
 🌐 **Live Demo**: [demo.openshutter.org](https://demo.openshutter.org)
 
@@ -13,7 +13,7 @@ A comprehensive photo gallery management system with multi-storage support, adva
 - **Advanced Search**: Comprehensive search across photos, albums, people, and locations
 - **People Management**: Tag and organize photos by people with multi-language support
 - **Face Recognition**: Detect faces in photos, match them to known people, and auto-tag photos
-- **Location Management**: Places nest as continent, country, then city, town, or place. Admin shows the tree; pickers show the path. Selected album photos can suggest a place from the pictures (Google Cloud Vision, no GPS).
+- **Location Management**: Places nest as country, state, city, then a name. Admin shows the tree; pickers step through those four levels. Selected album photos can suggest a place from the pictures (Google Cloud Vision, no GPS).
 - **Album Management**: Hierarchical albums with advanced privacy controls, drag-and-drop reordering, accordion navigation, photo groups (titled sections on the public album), and a parent-album path above the visitor album title
 - **Photo Groups**: Group some photos on an album with a title, description, and optional location. **Select all** on a group runs the bulk actions (including Set location) on those photos. The visitor album shows groups in order, then ungrouped photos.
 - **Advanced Access Control**: Granular permissions for albums (public, private, user/group-specific)

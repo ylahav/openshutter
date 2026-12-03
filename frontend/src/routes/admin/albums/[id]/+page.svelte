@@ -5,6 +5,7 @@
 	import { currentLanguage } from '$stores/language';
 	import { MultiLangUtils } from '$utils/multiLang';
 	import { locationHierarchyLabel } from '$lib/utils/location-hierarchy';
+	import LocationCascadeSelect from '$lib/components/admin/LocationCascadeSelect.svelte';
 	import { t } from '$stores/i18n';
 	import AlbumBreadcrumbs from '$lib/components/AlbumBreadcrumbs.svelte';
 	import AdminConfirmDialog from '$lib/components/admin/AdminConfirmDialog.svelte';
@@ -84,7 +85,9 @@
 		address?: string;
 		category?: string;
 		isActive?: boolean;
-		ancestors?: Array<{ name?: string | { en?: string; he?: string } }>;
+		ancestors?: Array<{ _id?: string; name?: string | { en?: string; he?: string }; geoLevel?: string }>;
+		geoLevel?: string | null;
+		parentId?: string | null;
 	}
 
 	const albumId = page.params.id;
@@ -1840,25 +1843,12 @@
 					)}
 			</h3>
 			<div class="mb-4">
-				<label for="location-select" class="block text-sm font-medium text-(--color-surface-800-200) mb-2">
-					{$t('admin.selectLocation')}
-				</label>
-				<select
-					id="location-select"
-					bind:value={selectedLocationId}
-					class="w-full px-3 py-2 border border-surface-300-700 rounded-md focus:outline-none focus:ring-2 focus:ring-(--color-primary-500)"
-				>
-					<option value="">{ $t('admin.noLocation') }</option>
-					{#each locations as location}
-						<option value={location._id}>
-							{locationHierarchyLabel(
-								location,
-								$currentLanguage,
-								location.address || $t('admin.unnamedLocation')
-							)}
-						</option>
-					{/each}
-				</select>
+				<LocationCascadeSelect
+					idPrefix="album-set-location"
+					{locations}
+					value={selectedLocationId ?? ''}
+					onSelect={(id) => (selectedLocationId = id || null)}
+				/>
 			</div>
 			<div class="flex justify-end gap-2">
 				<button

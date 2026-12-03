@@ -3,20 +3,17 @@ import { describe, it } from 'node:test';
 import { hierarchyError, locationWithAncestors, parentChainError } from './location-hierarchy.ts';
 
 describe('location hierarchy', () => {
-	it('lets a country sit under a continent and a place under a city or a country', () => {
-		assert.equal(hierarchyError('continent', null), null);
-		assert.equal(hierarchyError('country', 'continent'), null);
-		assert.equal(hierarchyError('city', 'country'), null);
-		assert.equal(hierarchyError('town', 'country'), null);
-		assert.equal(hierarchyError('place', 'city'), null);
-		assert.equal(hierarchyError('place', 'town'), null);
-		assert.equal(hierarchyError('place', 'country'), null);
+	it('nests country, state, city, then a name', () => {
+		assert.equal(hierarchyError('country', null), null);
+		assert.equal(hierarchyError('state', 'country'), null);
+		assert.equal(hierarchyError('city', 'state'), null);
+		assert.equal(hierarchyError('name', 'city'), null);
 	});
 
-	it('rejects a city under a continent and a continent with a parent', () => {
-		assert.match(hierarchyError('city', 'continent') ?? '', /country/);
-		assert.match(hierarchyError('continent', 'country') ?? '', /continent/);
-		assert.match(hierarchyError('place', null) ?? '', /parent/);
+	it('rejects a city under a country and a country with a parent', () => {
+		assert.match(hierarchyError('city', 'country') ?? '', /state/);
+		assert.match(hierarchyError('country', 'state') ?? '', /country/);
+		assert.match(hierarchyError('name', null) ?? '', /parent/);
 	});
 
 	it('rejects a parent chain that loops through the location itself', () => {
@@ -29,17 +26,17 @@ describe('location hierarchy', () => {
 		assert.match(parentChainError('france', 'paris', byId) ?? '', /itself/);
 	});
 
-	it('builds a place path from continent through country', () => {
+	it('builds a name path from country through state and city', () => {
 		const byId = new Map([
-			['europe', { _id: 'europe', name: { en: 'Europe' }, parentId: null }],
-			['france', { _id: 'france', name: { en: 'France' }, parentId: 'europe' }],
-			['paris', { _id: 'paris', name: { en: 'Paris' }, parentId: 'france' }],
+			['france', { _id: 'france', name: { en: 'France' }, parentId: null }],
+			['idf', { _id: 'idf', name: { en: 'Île-de-France' }, parentId: 'france' }],
+			['paris', { _id: 'paris', name: { en: 'Paris' }, parentId: 'idf' }],
 		]);
 		const place = locationWithAncestors('paris', byId);
 		assert.equal(place?._id, 'paris');
 		assert.deepEqual(
 			place?.ancestors.map((node) => node._id),
-			['europe', 'france'],
+			['france', 'idf'],
 		);
 	});
 });

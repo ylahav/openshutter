@@ -21,7 +21,7 @@ import mongoose, { Types } from 'mongoose';
 import { SUPPORTED_LANGUAGES } from '../types/multi-lang';
 import { CreateLocationDto } from './dto/create-location.dto';
 import { UpdateLocationDto } from './dto/update-location.dto';
-import { hierarchyError, isGeoLevel, parentChainError, type GeoLevel } from './location-hierarchy';
+import { allowedParentLevels, hierarchyError, isGeoLevel, parentChainError, type GeoLevel } from './location-hierarchy';
 
 /** Nominatim search result (subset). */
 type NominatimHit = {
@@ -882,9 +882,9 @@ export class LocationsController {
     if (!isGeoLevel(geoLevelRaw)) throw new BadRequestException('Invalid location level.');
 
     const parentRaw = typeof parentIdRaw === 'string' ? parentIdRaw.trim() : '';
-    if (geoLevelRaw === 'continent') {
-      if (parentRaw) throw new BadRequestException('A continent cannot belong to another location.');
-      return { mode: 'set', geoLevel: 'continent', parentId: null, locationKind: 'area' };
+    if (allowedParentLevels(geoLevelRaw) === null) {
+      if (parentRaw) throw new BadRequestException('A country cannot belong to another location.');
+      return { mode: 'set', geoLevel: geoLevelRaw, parentId: null, locationKind: 'area' };
     }
     if (!parentRaw || !Types.ObjectId.isValid(parentRaw)) {
       throw new BadRequestException('Choose a parent location.');
@@ -893,7 +893,7 @@ export class LocationsController {
 
     const parent = await collection.findOne({ _id: new Types.ObjectId(parentRaw) });
     if (!parent || !isGeoLevel(parent.geoLevel)) {
-      throw new BadRequestException('Parent location must be a continent, country, city, or town.');
+      throw new BadRequestException('Parent location must be a country, state, or city.');
     }
     const message = hierarchyError(geoLevelRaw, parent.geoLevel);
     if (message) throw new BadRequestException(message);
@@ -916,7 +916,7 @@ export class LocationsController {
       mode: 'set',
       geoLevel: geoLevelRaw,
       parentId: new Types.ObjectId(parentRaw),
-      locationKind: geoLevelRaw === 'place' ? 'place' : 'area',
+      locationKind: geoLevelRaw === 'name' ? 'place' : 'area',
     };
   }
 

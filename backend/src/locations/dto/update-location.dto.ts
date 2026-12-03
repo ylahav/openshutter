@@ -28,9 +28,9 @@ export class UpdateLocationDto {
 
 	@ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
 	@IsString()
-	@IsIn(['continent', 'country', 'city', 'town', 'place'])
+	@IsIn(['country', 'state', 'city', 'name'])
 	@IsOptional()
-	geoLevel?: 'continent' | 'country' | 'city' | 'town' | 'place' | null;
+	geoLevel?: 'country' | 'state' | 'city' | 'name' | null;
 
 	@ValidateIf((_, v) => v !== null && v !== undefined && v !== '')
 	@IsString()

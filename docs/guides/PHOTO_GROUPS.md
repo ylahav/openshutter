@@ -14,7 +14,7 @@ Groups start **empty**. Photos are assigned from the album grid, the same way as
 
 On a group’s heading, **Select all** checks every photo in that group. The bulk bar (Set location, tags, Find place, and the rest) then applies to that selection. **Select all** again clears just those photos. Ungrouped photos have the same control.
 
-The location is the group’s own place. It does not change the location stored on each photo. The path follows the location hierarchy: continent, then country, then a city, a town, or a place (a place may also sit under a city or town). Locations without a level stay out of that tree until you set one under **Admin → Locations**.
+The location is the group’s own place. It does not change the location stored on each photo. The path follows the location hierarchy: country, then state, then city, then a name. Locations without a level stay out of that tree until you set one under **Admin → Locations**.
 
 A photo can belong to at most one group. Adding it to a group removes it from any other. Hover a grouped tile and choose **Remove from group** to send it back to Ungrouped.
 
@@ -26,7 +26,7 @@ Editors (owners) can do this on albums they created. The same album detail page 
 
 `GET /api/albums/:idOrAlias/data` returns `album.photoGroups`. A group with `locationId` also includes `location` (`name` plus `ancestors`, root first) so the page can show the path. When any group has photos, the photo list is sorted in group order (then ungrouped), then paged — page 1 is the start of that sequence.
 
-`AlbumGallery` (`albumSource: current`) renders each non-empty group as `.pb-albumPhotoGroup`, then ungrouped photos. A group location is shown under the title as the place path (continent / country / city or place). Mixed **interleaved** sub-album/photo mode is skipped while groups exist. Empty groups stay hidden until they have loaded photos. The cover above the photos shows **Albums / parent albums** (`ancestorAlbums`), not a single back link.
+`AlbumGallery` (`albumSource: current`) renders each non-empty group as `.pb-albumPhotoGroup`, then ungrouped photos. A group location is shown under the title as the place path (country / state / city / name). Mixed **interleaved** sub-album/photo mode is skipped while groups exist. Empty groups stay hidden until they have loaded photos. The cover above the photos shows **Albums / parent albums** (`ancestorAlbums`), not a single back link.
 
 Groups are **not** page-builder module props. Author them on the album; the `albumView` module reads `album.photoGroups`.
 

@@ -11,7 +11,7 @@
 	import { adminBtnPrimarySm, adminBtnSecondary, adminRingPrimary } from '$lib/admin/admin-cerberus';
 	import { logger } from '$lib/utils/logger';
 	import { handleError } from '$lib/utils/errorHandler';
-	import { locationHierarchyLabel } from '$lib/utils/location-hierarchy';
+	import LocationCascadeSelect from '$lib/components/admin/LocationCascadeSelect.svelte';
 	import { t } from '$stores/i18n';
 
 	interface VideoDoc {
@@ -45,6 +45,8 @@
 		firstName?: MultiLangText | string;
 		lastName?: MultiLangText | string;
 		ancestors?: Array<{ name?: MultiLangText | string }>;
+		geoLevel?: string | null;
+		parentId?: string | null;
 	}
 
 	const videoId = $derived(page.params.id as string);
@@ -532,19 +534,15 @@
 
 				<!-- Location -->
 				<div>
-					<label for="video-location" class="block text-sm font-medium text-(--color-surface-950-50)">
-						Location
-					</label>
-					<select
-						id="video-location"
-						bind:value={selectedLocation}
-						class="mt-1 block w-full rounded-md border border-surface-300-700 bg-(--color-surface-50-950) px-3 py-2 text-sm text-(--color-surface-900-100) focus:outline-none focus:ring-2 focus:ring-(--color-primary-500)"
-					>
-						<option value="">— none —</option>
-						{#each locations as loc}
-							<option value={loc._id}>{locationHierarchyLabel(loc, $currentLanguage) || resolveLabel(loc)}</option>
-						{/each}
-					</select>
+					<p class="block text-sm font-medium text-(--color-surface-950-50)">Location</p>
+					<div class="mt-1">
+						<LocationCascadeSelect
+							idPrefix="video-location"
+							{locations}
+							value={selectedLocation}
+							onSelect={(id) => (selectedLocation = id)}
+						/>
+					</div>
 				</div>
 
 				<!-- Tags -->

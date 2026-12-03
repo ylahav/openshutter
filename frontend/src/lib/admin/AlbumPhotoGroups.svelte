@@ -8,6 +8,7 @@
 	import { adminToast } from '$lib/admin/adminToast';
 	import { adminBtnPrimarySm, adminBtnSecondary } from '$lib/admin/admin-cerberus';
 	import { locationHierarchyLabel } from '$lib/utils/location-hierarchy';
+	import LocationCascadeSelect from '$lib/components/admin/LocationCascadeSelect.svelte';
 	import {
 		serializeAlbumPhotoGroups,
 		type AlbumPhotoGroup
@@ -28,7 +29,9 @@
 	let saving = $state(false);
 	let error = $state('');
 	let lastLoadedKey = $state('');
-	let locationOptions = $state<Array<{ _id: string; name?: unknown; ancestors?: Array<{ name?: unknown }> }>>([]);
+	let locationOptions = $state<
+		Array<{ _id: string; name?: unknown; geoLevel?: string | null; parentId?: string | null; ancestors?: Array<{ name?: unknown }> }>
+	>([]);
 
 	onMount(async () => {
 		try {
@@ -204,21 +207,15 @@
 								/>
 							</div>
 							<div>
-								<label class="block text-sm font-medium mb-1" for="group-location-{group._id}">Location</label>
-								<select
-									id="group-location-{group._id}"
-									class="w-full px-3 py-2 border border-surface-300-700 rounded-md shadow-sm focus:ring-2 focus:ring-(--color-primary-500) focus:border-(--color-primary-500)"
+								<p class="mb-1 block text-sm font-medium">Location</p>
+								<LocationCascadeSelect
+									idPrefix="group-location-{group._id}"
+									locations={locationOptions}
 									value={group.locationId ?? ''}
-									onchange={(event) => {
-										const locationId = (event.currentTarget as HTMLSelectElement).value || null;
-										draft = draft.map((g) => (g._id === group._id ? { ...g, locationId } : g));
+									onSelect={(locationId) => {
+										draft = draft.map((g) => (g._id === group._id ? { ...g, locationId: locationId || null } : g));
 									}}
-								>
-									<option value="">No location</option>
-									{#each locationOptions as location (location._id)}
-										<option value={location._id}>{locationHierarchyLabel(location, $currentLanguage)}</option>
-									{/each}
-								</select>
+								/>
 							</div>
 							<p class="text-sm text-(--color-surface-600-400)">
 								Photos in this group are shown in the accordion in the Photos section below.

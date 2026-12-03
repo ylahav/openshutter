@@ -1,5 +1,15 @@
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-03
+
+### Changed
+- **Location hierarchy.** Locations nest as country, then state, then city, then a name. Choosing a location uses those four steps. Older continent, town, and place records stay selectable until you edit them.
+
+## [1.7.1] - 2026-12-03
+
+### Fixed
+- **Location map.** A location with coordinates shows an OpenStreetMap preview in the editor, and **Open map** opens it from the editor, the hierarchy list, and the place card.
+
 ## [1.7.0] - 2026-12-02
 
 ### Added

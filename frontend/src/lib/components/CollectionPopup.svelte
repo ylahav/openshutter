@@ -5,6 +5,7 @@
 	import { logger } from '$lib/utils/logger';
 	import { handleError, handleApiErrorResponse } from '$lib/utils/errorHandler';
 	import { locationHierarchyLabel } from '$lib/utils/location-hierarchy';
+	import LocationCascadeSelect from '$lib/components/admin/LocationCascadeSelect.svelte';
 
 	export let isOpen = false;
 	export let onClose: () => void;
@@ -32,6 +33,8 @@
 		name: string | { en?: string; he?: string };
 		address?: string;
 		ancestors?: Array<{ name?: string | { en?: string; he?: string } }>;
+		geoLevel?: string | null;
+		parentId?: string | null;
 	}
 
 	type CollectionItem = TagItem | PersonItem | LocationItem;
@@ -358,6 +361,13 @@
 						<div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
 						<p class="mt-2 text-gray-600">Loading...</p>
 					</div>
+				{:else if collectionType === 'locations'}
+					<LocationCascadeSelect
+						idPrefix="collection-location"
+						locations={items}
+						value={selectedItems[0] ? String(selectedItems[0]) : ''}
+						onSelect={(id) => onSelectionChange(id ? [id] : [])}
+					/>
 				{:else if displayItems.length === 0}
 					<div class="text-center py-8 text-gray-500">
 						No {collectionType} found

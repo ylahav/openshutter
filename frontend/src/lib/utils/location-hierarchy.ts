@@ -1,4 +1,4 @@
-export const GEO_LEVELS = ['continent', 'country', 'city', 'town', 'place'] as const;
+export const GEO_LEVELS = ['country', 'state', 'city', 'name'] as const;
 
 export type GeoLevel = (typeof GEO_LEVELS)[number];
 
@@ -6,18 +6,17 @@ export function isGeoLevel(value: unknown): value is GeoLevel {
 	return typeof value === 'string' && (GEO_LEVELS as readonly string[]).includes(value);
 }
 
-/** Continent is a root. A place may sit under a country, city, or town. */
+/** Country is the root. Then state, city, and a name. */
 export function allowedParentLevels(level: GeoLevel): GeoLevel[] | null {
 	switch (level) {
-		case 'continent':
-			return null;
 		case 'country':
-			return ['continent'];
-		case 'city':
-		case 'town':
+			return null;
+		case 'state':
 			return ['country'];
-		case 'place':
-			return ['country', 'city', 'town'];
+		case 'city':
+			return ['state'];
+		case 'name':
+			return ['city'];
 	}
 }
 
@@ -34,7 +33,7 @@ export function locationDisplayName(name: unknown, language: string): string {
 	return '';
 }
 
-/** Continent / country / city, including this location. */
+/** Country / state / city / name, including this location. */
 export function locationHierarchyLabel(
 	location: { name?: unknown; ancestors?: Array<{ name?: unknown }> | null },
 	language: string,

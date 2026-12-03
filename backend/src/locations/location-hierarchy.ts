@@ -1,4 +1,4 @@
-export const GEO_LEVELS = ['continent', 'country', 'city', 'town', 'place'] as const;
+export const GEO_LEVELS = ['country', 'state', 'city', 'name'] as const;
 
 export type GeoLevel = (typeof GEO_LEVELS)[number];
 
@@ -7,20 +7,18 @@ export function isGeoLevel(value: unknown): value is GeoLevel {
 }
 
 /**
- * What a location of this level may sit under.
- * A continent is a root. A place may sit under a country, or under a city or town.
+ * Country is the root. Then state, city, and a name.
  */
 export function allowedParentLevels(level: GeoLevel): GeoLevel[] | null {
 	switch (level) {
-		case 'continent':
-			return null;
 		case 'country':
-			return ['continent'];
-		case 'city':
-		case 'town':
+			return null;
+		case 'state':
 			return ['country'];
-		case 'place':
-			return ['country', 'city', 'town'];
+		case 'city':
+			return ['state'];
+		case 'name':
+			return ['city'];
 	}
 }
 
@@ -28,7 +26,7 @@ export function allowedParentLevels(level: GeoLevel): GeoLevel[] | null {
 export function hierarchyError(level: GeoLevel, parentLevel: GeoLevel | null): string | null {
 	const allowed = allowedParentLevels(level);
 	if (allowed === null) {
-		return parentLevel ? 'A continent cannot belong to another location.' : null;
+		return parentLevel ? `A ${level} cannot belong to another location.` : null;
 	}
 	if (!parentLevel) return 'Choose a parent location.';
 	if (!allowed.includes(parentLevel)) {

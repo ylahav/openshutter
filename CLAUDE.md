@@ -11,7 +11,7 @@ OpenShutter is a self-hosted photo gallery management system. The monorepo conta
 
 Database: MongoDB (default URI `mongodb://localhost:27017/openshutter`).
 
-**Version** is `package.json` (`1.7.0`) in the root, frontend, and backend packages — keep them in sync. The admin left sidebar footer shows it (`$lib/app-version` → `AdminSidebar`).
+**Version** is `package.json` (`1.7.2`) in the root, frontend, and backend packages — keep them in sync. The admin left sidebar footer shows it (`$lib/app-version` → `AdminSidebar`).
 
 ## Commands
 
@@ -99,7 +99,7 @@ Visitor `GET /api/albums/:idOrAlias/data` returns `album.photoGroups` (with `loc
 
 ### Locations
 
-A location may sit in a tree: **continent** (no parent) → **country** → **city** or **town**, or a **place** under a country, city, or town. Fields are `geoLevel` and `parentId` on the location document. **Admin → Locations** shows that tree; locations with no level stay under **Not in the hierarchy**. Album, photo, and video pickers show the path (`Europe / France / Paris`). Deleting a location that still has children is rejected. A continent, country, city, or town is stored as an area; a place stays a pin.
+A location may sit in a tree: **country** (no parent) → **state** → **city** → **name**. Fields are `geoLevel` and `parentId` on the location document. **Admin → Locations** shows that tree; locations with no level stay under **Not in the hierarchy**. Album, photo, and video pickers step through country, state, city, and name. Deleting a location that still has children is rejected. A country, state, or city is stored as an area; a name stays a pin.
 
 The album cover (`AlbumCover`) shows **Albums / parent / …** above the title (`album.ancestorAlbums` from `getAlbumData`), not a single back link. Photo tiles use `getPhotoGridUrl` — remote/CDN providers request the **large** (~800px) thumbnail, not the original and not 200px `small`; local storage still prefers the original. Grid CSS keeps native width/height (`object-fit: contain`).
 
