@@ -395,10 +395,6 @@
 	const parentPickerLocations = $derived.by(() => {
 		const level = formData.geoLevel;
 		if (!isGeoLevel(level) || allowedParentLevels(level) === null) return [];
-		const needed = allowedParentLevels(level) ?? [];
-		const wanted = new Set<string>(needed);
-		if (needed.includes('state') || needed.includes('city')) wanted.add('country');
-		if (needed.includes('city')) wanted.add('state');
 		const blocked = new Set<string>();
 		if (editingLocation) {
 			const childrenOf = new Map<string, string[]>();
@@ -416,7 +412,7 @@
 				for (const childId of childrenOf.get(id) ?? []) stack.push(childId);
 			}
 		}
-		return $loaderItems.filter((item) => item.geoLevel && wanted.has(item.geoLevel) && !blocked.has(item._id));
+		return $loaderItems.filter((item) => !blocked.has(item._id));
 	});
 
 	function parentDepth(level: string): 'country' | 'state' | 'city' {
@@ -426,12 +422,69 @@
 		return 'city';
 	}
 
-	function chooseParent(id: string) {
+	async function ensureHierarchyNode(id: string): Promise<Location | null> {
+		const match = /^text:(country|state|city):([\s\S]+)$/.exec(id);
+		if (!match) return $loaderItems.find((item) => item._id === id) ?? null;
+		const level = match[1] as 'country' | 'state' | 'city';
+		const text = match[2].trim();
+		if (!text) return null;
+		const existing = $loaderItems.find(
+			(item) => item.geoLevel === level && locationDisplayName(item.name, $currentLanguage).toLowerCase() === text.toLowerCase()
+		);
+		if (existing) return existing;
+		const parentId = level === 'country' ? '' : formData.parentId;
+		if (level !== 'country' && !parentId) return null;
+		const response = await fetch('/api/admin/locations', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			credentials: 'include',
+			body: JSON.stringify({
+				name: { en: text },
+				geoLevel: level,
+				locationKind: 'area',
+				parentId,
+				category: 'custom',
+				isActive: true
+			})
+		});
+		if (!response.ok) return null;
+		const body = await response.json();
+		const created = body.data || body;
+		if (!created?._id) return null;
+		const location = {
+			...created,
+			_id: String(created._id),
+			geoLevel: isGeoLevel(created.geoLevel) ? created.geoLevel : level,
+			name: created.name || { en: text }
+		} as Location;
+		loaderItems.update((items) => (items.some((item) => item._id === location._id) ? items : [...items, location]));
+		return location;
+	}
+
+	async function chooseParent(id: string) {
 		parentPickerId = id;
 		const level = formData.geoLevel;
-		const needed = isGeoLevel(level) ? (allowedParentLevels(level) ?? []) : [];
-		const picked = $loaderItems.find((item) => item._id === id);
-		formData.parentId = picked?.geoLevel && needed.includes(picked.geoLevel) ? id : '';
+		const allowed = isGeoLevel(level) ? (allowedParentLevels(level) ?? []) : [];
+		if (!id) {
+			formData.parentId = '';
+			return;
+		}
+		const picked = id.startsWith('text:') ? await ensureHierarchyNode(id) : $loaderItems.find((item) => item._id === id);
+		if (!picked) {
+			formData.parentId = '';
+			return;
+		}
+		if (id.startsWith('text:')) parentPickerId = picked._id;
+		const pickedLevel = isGeoLevel(picked.geoLevel)
+			? picked.geoLevel
+			: id.startsWith('text:country:')
+				? 'country'
+				: id.startsWith('text:state:')
+					? 'state'
+					: id.startsWith('text:city:')
+						? 'city'
+						: '';
+		formData.parentId = pickedLevel && allowed.includes(pickedLevel) ? picked._id : '';
 	}
 
 	function setFormKind(k: 'place' | 'area') {
@@ -1138,7 +1191,8 @@
 				value={parentPickerId}
 				deepest={parentDepth(formData.geoLevel)}
 				includeOther={false}
-				useFields={false}
+				useFields={true}
+				commitText={true}
 				onSelect={chooseParent}
 			/>
 		</div>

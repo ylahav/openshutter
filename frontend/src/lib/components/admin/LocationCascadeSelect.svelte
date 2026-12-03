@@ -23,6 +23,7 @@
 		deepest = 'name',
 		includeOther = true,
 		useFields = true,
+		commitText = false,
 		onSelect
 	}: {
 		locations?: Loc[];
@@ -32,6 +33,8 @@
 		includeOther?: boolean;
 		/** Also offer the country, state, and city text stored on a place that is not in the tree. */
 		useFields?: boolean;
+		/** Report a text country, state, or city as the selection, not only a saved location. */
+		commitText?: boolean;
 		onSelect?: (id: string) => void;
 	} = $props();
 
@@ -266,7 +269,10 @@
 			if (level === 'country') emit('');
 			return;
 		}
-		if (id.startsWith('text:')) return;
+		if (id.startsWith('text:')) {
+			if (commitText) emit(id);
+			return;
+		}
 		emit(id);
 	}
 

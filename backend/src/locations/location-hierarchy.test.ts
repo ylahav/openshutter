@@ -8,6 +8,8 @@ describe('location hierarchy', () => {
 		assert.equal(hierarchyError('state', 'country'), null);
 		assert.equal(hierarchyError('city', 'state'), null);
 		assert.equal(hierarchyError('name', 'city'), null);
+		assert.equal(hierarchyError('name', 'state'), null);
+		assert.equal(hierarchyError('name', 'country'), null);
 	});
 
 	it('rejects a city under a country and a country with a parent', () => {

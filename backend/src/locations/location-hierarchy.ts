@@ -18,7 +18,7 @@ export function allowedParentLevels(level: GeoLevel): GeoLevel[] | null {
 		case 'city':
 			return ['state'];
 		case 'name':
-			return ['city'];
+			return ['city', 'state', 'country'];
 	}
 }
 
