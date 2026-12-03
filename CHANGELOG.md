@@ -1,5 +1,10 @@
 ## [Unreleased]
 
+### Changed
+- **Album groups.** A public album with photo groups opens as a closed accordion per group. Photos load when a group is opened, and later pages and thumbnails continue in the background.
+- **Location editor.** The Hierarchy dropdown is gone. Country, state, and city are the fields that place a location.
+- **Location picking.** Choosing a name fills country, state, and city when that place has them. Choosing a city or state fills the fields above it the same way.
+
 ## [1.7.3] - 2026-12-03
 
 ### Fixed

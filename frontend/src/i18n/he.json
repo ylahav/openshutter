@@ -809,7 +809,7 @@
     "locationLevelPlace": "מקום",
     "locationParentLabel": "בתוך",
     "locationParentPlaceholder": "בחרו הורה",
-    "locationHierarchyHint": "בחירת מדינה מצמצמת את המחוז, העיר והשם.",
+    "locationHierarchyHint": "בחירת מדינה מצמצמת את הרשימות. בחירת שם ממלאת מדינה, מחוז ועיר כשיש ערך.",
     "locationCascadeChoose": "בחרו",
     "locationHierarchyOther": "מחוץ להיררכיה",
     "locationAreaPlaceIdHint": "אופציונלי. עם GOOGLE_MAPS_API_KEY, מזהה המקום ממלא את גבולות המפה; אחרת השתמשו ב״מצא במפה״ אחרי עיר ומדינה.",

@@ -1,6 +1,6 @@
 # Album photo groups
 
-Split some of an album’s **photos** into ordered sections. Each group has a multilingual title, an optional HTML description, an optional location, and a list of photo IDs. The public album page shows each group (title, description, location path, photos) in that order, then leftover ungrouped photos.
+Split some of an album’s **photos** into ordered sections. Each group has a multilingual title, an optional HTML description, an optional location, and a list of photo IDs. The public album opens each group as a closed accordion, then an accordion for leftover ungrouped photos.
 
 Videos are not grouped.
 
@@ -26,7 +26,7 @@ Editors (owners) can do this on albums they created. The same album detail page 
 
 `GET /api/albums/:idOrAlias/data` returns `album.photoGroups`. A group with `locationId` also includes `location` (`name` plus `ancestors`, root first) so the page can show the path. When any group has photos, the photo list is sorted in group order (then ungrouped), then paged — page 1 is the start of that sequence.
 
-`AlbumGallery` (`albumSource: current`) renders each non-empty group as `.pb-albumPhotoGroup`, then ungrouped photos. A group location is shown under the title as the place path (country / state / city / name). Mixed **interleaved** sub-album/photo mode is skipped while groups exist. Empty groups stay hidden until they have loaded photos. The cover above the photos shows **Albums / parent albums** (`ancestorAlbums`), not a single back link.
+`AlbumGallery` (`albumSource: current`) starts each group as a closed accordion (`.pb-albumPhotoGroup`: title, count, and the place path). Opening a group shows its description and photos. Later pages and thumbnails keep loading in the background, so the first view is the accordion list. Ungrouped photos are an accordion too. Mixed **interleaved** sub-album/photo mode is skipped while groups exist. Empty groups stay hidden until they have photos. The cover above the photos shows **Albums / parent albums** (`ancestorAlbums`), not a single back link.
 
 Groups are **not** page-builder module props. Author them on the album; the `albumView` module reads `album.photoGroups`.
 

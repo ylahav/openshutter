@@ -169,10 +169,14 @@
 	}
 
 	function optionsFor(level: Level): Option[] {
-		if (level === 'country') return countryChoices();
-		if (level === 'state') return stateChoices();
-		if (level === 'city') return cityChoices();
-		return nameChoices();
+		const options =
+			level === 'country' ? countryChoices() : level === 'state' ? stateChoices() : level === 'city' ? cityChoices() : nameChoices();
+		const selected = selectedId(level);
+		if (!selected || options.some((option) => option.value === selected)) return options;
+		const text = level === 'name' ? '' : textOf(selected, level);
+		const loc = locations.find((item) => item._id === selected);
+		const extra = text || (loc ? label(loc) : '');
+		return extra ? [...options, { value: selected, label: extra }] : options;
 	}
 
 	function filtersFor(loc: Loc): Record<Level, string> {
@@ -244,15 +248,25 @@
 		onSelect?.(id);
 	}
 
+	function fillParents(loc: Loc, level: Level) {
+		const next = filtersFor(loc);
+		if (level === 'state' || level === 'city' || level === 'name') countryId = next.country;
+		if (level === 'city' || level === 'name') stateId = next.state;
+		if (level === 'name') cityId = next.city;
+	}
+
 	function choose(level: Level, id: string) {
+		const picked = id && !id.startsWith('text:') ? locations.find((item) => item._id === id) : undefined;
+		if (picked) fillParents(picked, level);
+
 		if (level === 'country') countryId = id;
 		else if (level === 'state') stateId = id;
 		else if (level === 'city') cityId = id;
 		else nameId = id;
 
-		if (stateId && !stateChoices().some((option) => option.value === stateId)) stateId = '';
-		if (cityId && !cityChoices().some((option) => option.value === cityId)) cityId = '';
-		if (nameId && !nameChoices().some((option) => option.value === nameId)) nameId = '';
+		if (level === 'country' && stateId && !stateChoices().some((option) => option.value === stateId)) stateId = '';
+		if ((level === 'country' || level === 'state') && cityId && !cityChoices().some((option) => option.value === cityId)) cityId = '';
+		if (level !== 'name' && nameId && !nameChoices().some((option) => option.value === nameId)) nameId = '';
 
 		if (level === 'name') {
 			emit(nameId);

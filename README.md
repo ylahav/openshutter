@@ -13,9 +13,9 @@ A comprehensive photo gallery management system with multi-storage support, adva
 - **Advanced Search**: Comprehensive search across photos, albums, people, and locations
 - **People Management**: Tag and organize photos by people with multi-language support
 - **Face Recognition**: Detect faces in photos, match them to known people, and auto-tag photos
-- **Location Management**: Places nest as country, state, city, then a name. Choosing a country narrows the lists under it. Admin groups places that only have a country under that country. Selected album photos can suggest a place from the pictures (Google Cloud Vision, no GPS).
+- **Location Management**: Places nest as country, state, city, then a name. Choosing a country narrows the lists under it, and choosing a name fills country, state, and city when they are known. The location editor uses those fields; it has no separate Hierarchy dropdown. Admin groups places that only have a country under that country. Selected album photos can suggest a place from the pictures (Google Cloud Vision, no GPS).
 - **Album Management**: Hierarchical albums with advanced privacy controls, drag-and-drop reordering, accordion navigation, photo groups (titled sections on the public album), and a parent-album path above the visitor album title
-- **Photo Groups**: Group some photos on an album with a title, description, and optional location. **Select all** on a group runs the bulk actions (including Set location) on those photos. The visitor album shows groups in order, then ungrouped photos.
+- **Photo Groups**: Group some photos on an album with a title, description, and optional location. **Select all** on a group runs the bulk actions (including Set location) on those photos. The visitor album opens each group as a closed accordion, then loads its photos when opened.
 - **Advanced Access Control**: Granular permissions for albums (public, private, user/group-specific)
 - **Owner Dashboard**: Dedicated interface for album owners to manage their collections
 - **Viewer Member Area**: Simple `/member` area for Viewer (guest) users to edit profile, preferred language, and password
@@ -466,7 +466,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 - [x] **Photo Metadata Display** - Tags, people, and location shown in photo cards
 - [x] **Popup Dialogs** - Replaced browser alerts with styled confirmation and notification dialogs
 - [x] **Album Reordering** - Drag-and-drop album reordering with accordion navigation (collapsed by default)
-- [x] **Album photo groups** — on `/admin/albums/:id`, create empty titled groups, then select photos and **Add to group**; the public album page shows each group then leftover photos. API: `PUT /api/admin/albums/:id/photo-groups`. Guide: [`docs/guides/PHOTO_GROUPS.md`](docs/guides/PHOTO_GROUPS.md).
+- [x] **Album photo groups** — on `/admin/albums/:id`, create empty titled groups, then select photos and **Add to group**; the public album opens each group as a closed accordion. API: `PUT /api/admin/albums/:id/photo-groups`. Guide: [`docs/guides/PHOTO_GROUPS.md`](docs/guides/PHOTO_GROUPS.md).
 
 ### Phase 2 (Next 6 months) *
 - [x] **Advanced search and filtering**

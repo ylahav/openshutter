@@ -1620,20 +1620,58 @@
 }
 
 .pb-albumPhotoGroup {
-	margin-top: 0;
-	margin-bottom: 2rem;
+	margin: 0;
+	border-bottom: 1px solid color-mix(in srgb, var(--tp-fg) 14%, transparent);
 
-	&:first-of-type {
-		margin-top: 0;
+	> summary {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.95rem 0;
+		cursor: pointer;
+		list-style: none;
+
+		&::-webkit-details-marker {
+			display: none;
+		}
+	}
+
+	&[open] > summary .pb-albumPhotoGroup__chevron {
+		transform: rotate(45deg);
 	}
 }
 
+.pb-albumPhotoGroup__summaryText {
+	min-width: 0;
+	flex: 1;
+}
+
+.pb-albumPhotoGroup__chevron {
+	width: 0.5rem;
+	height: 0.5rem;
+	flex-shrink: 0;
+	border-right: 1.5px solid currentColor;
+	border-bottom: 1.5px solid currentColor;
+	transform: rotate(-45deg);
+	opacity: 0.65;
+}
+
 .pb-albumPhotoGroup__title {
-	margin: 0 0 0.5rem;
+	margin: 0;
 	font-family: var(--os-font-heading);
 	font-size: clamp(1.25rem, 2.5vw, 1.85rem);
 	font-weight: 400;
 	color: var(--tp-fg);
+}
+
+.pb-albumPhotoGroup__meta {
+	margin: 0.15rem 0 0;
+	color: var(--tp-fg-muted);
+	font-size: 0.85rem;
+}
+
+.pb-albumPhotoGroup__panel {
+	padding-bottom: 1.5rem;
 }
 
 .pb-albumPhotoGroup__desc {

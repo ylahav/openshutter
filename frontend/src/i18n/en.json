@@ -823,7 +823,7 @@
     "locationLevelPlace": "Place",
     "locationParentLabel": "Inside",
     "locationParentPlaceholder": "Choose a parent",
-    "locationHierarchyHint": "Choose a country to narrow state, city, and name.",
+    "locationHierarchyHint": "Choose a country to narrow the lists. Choosing a name fills country, state, and city when they are known.",
     "locationCascadeChoose": "Choose",
     "locationHierarchyOther": "Not in the hierarchy",
     "locationAreaPlaceIdHint": "Optional. With GOOGLE_MAPS_API_KEY, Place ID fills map bounds; otherwise use Find on map after city and country.",

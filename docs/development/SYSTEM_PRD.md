@@ -135,7 +135,7 @@ To provide a modern, scalable, and user-friendly photo gallery management system
 - Album hierarchy is maintained correctly
 - Privacy settings work as expected
 - Multi-language support functions properly
-- Photo groups can be created empty, ordered, and assigned photos via the album bulk **Add to group** action; the public album shows group title, description, and photos in that order, then ungrouped photos
+- Photo groups can be created empty, ordered, and assigned photos via the album bulk **Add to group** action; the public album opens each group as a closed accordion, then an accordion for ungrouped photos
 
 ### 3. Photo Management
 

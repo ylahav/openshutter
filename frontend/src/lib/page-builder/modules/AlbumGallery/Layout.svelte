@@ -13,7 +13,7 @@
 	import AlbumSceneNav from '$lib/components/album/AlbumSceneNav.svelte';
 	import AlbumHighlights from '$lib/components/album/AlbumHighlights.svelte';
 	import AlbumCollaborationPanel from '$lib/components/AlbumCollaborationPanel.svelte';
-	import { getPhotoFullUrl, getPhotoUrl } from '$lib/utils/photoUrl';
+	import { getPhotoFullUrl, getPhotoGridUrl, getPhotoUrl } from '$lib/utils/photoUrl';
 	import { auth } from '$lib/stores/auth';
 	import {
 		anyCollaborationSectionVisible,
@@ -484,6 +484,11 @@
 
 	let lightboxOpen = $state(false);
 	let lightboxIndex = $state(0);
+	/** Photo grids mount after a group is opened, so the first paint is only the accordion headers. */
+	let mountedPhotoGroups = $state<Record<string, boolean>>({});
+	let backgroundPagesStopped = $state(false);
+	let photoGroupAlbumKey = '';
+	const prefetchedThumbs = new Set<string>();
 
 	function albumEditorialIndex(list: AlbumCard[], index: number): number {
 		let n = 0;
@@ -894,14 +899,14 @@
 		}));
 	}
 
-	async function loadMorePhotosForCurrentAlbum() {
+	async function loadMorePhotosForCurrentAlbum(): Promise<boolean> {
 		if (
 			!currentAlbum?._id ||
 			!currentAlbumPagination ||
 			loadingMorePhotos ||
 			currentAlbumPagination.page >= currentAlbumPagination.pages
 		) {
-			return;
+			return true;
 		}
 		const albumId = String(currentAlbum._id);
 		const nextPage = currentAlbumPagination.page + 1;
@@ -911,7 +916,7 @@
 				`/api/albums/${encodeURIComponent(albumId)}/data?page=${nextPage}&limit=${PHOTO_PAGE_SIZE}&t=${Date.now()}`,
 				{ cache: 'no-store', credentials: 'include' }
 			);
-			if (!res.ok) return;
+			if (!res.ok) return false;
 			const result = await res.json().catch(() => ({}));
 			const albumData = result.success ? result.data : result;
 			const newPhotosRaw = Array.isArray(albumData?.photos) ? albumData.photos : [];
@@ -928,12 +933,80 @@
 			} else {
 				currentAlbumPagination = { ...currentAlbumPagination, page: nextPage };
 			}
+			return true;
 		} catch (e) {
 			logger.error('[AlbumGallery] load more photos failed:', e);
+			return false;
 		} finally {
 			loadingMorePhotos = false;
 		}
 	}
+
+	function markGroupMounted(id: string, event: Event) {
+		const open = (event.currentTarget as HTMLDetailsElement).open;
+		if (!open || mountedPhotoGroups[id]) return;
+		mountedPhotoGroups = { ...mountedPhotoGroups, [id]: true };
+	}
+
+	function groupThumbUrl(photo: AlbumCard): string {
+		if ((photo as { mediaType?: string }).mediaType === 'video') {
+			return typeof photo.coverUrl === 'string' ? photo.coverUrl : '';
+		}
+		return getPhotoGridUrl(photo, '') || (typeof photo.coverUrl === 'string' ? photo.coverUrl : '');
+	}
+
+	$effect(() => {
+		const key = currentAlbum?._id ? String(currentAlbum._id) : '';
+		if (key === photoGroupAlbumKey) return;
+		photoGroupAlbumKey = key;
+		mountedPhotoGroups = {};
+		backgroundPagesStopped = false;
+		prefetchedThumbs.clear();
+	});
+
+	$effect(() => {
+		if (!browser || !photoGroupLayout || backgroundPagesStopped || loading || loadingMorePhotos) return;
+		if (!currentAlbumPagination || currentAlbumPagination.page >= currentAlbumPagination.pages) return;
+		const before = currentAlbumPagination.page;
+		const timer = window.setTimeout(() => {
+			void loadMorePhotosForCurrentAlbum().then((ok) => {
+				if (!ok || (currentAlbumPagination?.page ?? 0) <= before) backgroundPagesStopped = true;
+			});
+		}, 250);
+		return () => window.clearTimeout(timer);
+	});
+
+	$effect(() => {
+		if (!browser || !photoGroupLayout) return;
+		const queue = orderedPhotoItems.map(groupThumbUrl).filter((url) => url && !prefetchedThumbs.has(url));
+		if (queue.length === 0) return;
+		let cancelled = false;
+		let timer = 0;
+		let idleId = 0;
+		const pump = () => {
+			if (cancelled) return;
+			for (let n = 0; n < 2 && queue.length > 0; n++) {
+				const url = queue.shift();
+				if (!url || prefetchedThumbs.has(url)) continue;
+				prefetchedThumbs.add(url);
+				const img = new Image();
+				img.decoding = 'async';
+				img.src = url;
+			}
+			if (queue.length === 0) return;
+			if ('requestIdleCallback' in window) {
+				idleId = window.requestIdleCallback(pump, { timeout: 800 });
+			} else {
+				timer = window.setTimeout(pump, 80);
+			}
+		};
+		timer = window.setTimeout(pump, 200);
+		return () => {
+			cancelled = true;
+			window.clearTimeout(timer);
+			if (idleId && 'cancelIdleCallback' in window) window.cancelIdleCallback(idleId);
+		};
+	});
 
 	async function fetchCoverImages() {
 		if (albums.length === 0) return;
@@ -1115,37 +1188,56 @@
 						</div>
 					{/if}
 					{#each photoGroupLayout.groups as section (section.group._id)}
-						{#if section.photos.length > 0}
-							<section class="pb-albumPhotoGroup">
-								{#if MultiLangUtils.getTextValue(section.group.title, $currentLanguage)}
-									<h3 class="pb-albumPhotoGroup__title">
-										{MultiLangUtils.getTextValue(section.group.title, $currentLanguage)}
-									</h3>
-								{/if}
-								{#if MultiLangUtils.getHTMLValue(section.group.description, $currentLanguage)}
-									<div class="pb-albumPhotoGroup__desc">
-										{@html MultiLangUtils.getHTMLValue(section.group.description, $currentLanguage)}
+						{#if section.photos.length > 0 || (section.group.photoIds?.length ?? 0) > 0}
+							{@const groupTitle = MultiLangUtils.getTextValue(section.group.title, $currentLanguage)}
+							{@const locationLabel = section.group.location
+								? locationHierarchyLabel(section.group.location, $currentLanguage)
+								: ''}
+							{@const groupCount = section.group.photoIds?.length || section.photos.length}
+							<details
+								class="pb-albumPhotoGroup"
+								ontoggle={(event) => markGroupMounted(section.group._id, event)}
+							>
+								<summary>
+									<span class="pb-albumPhotoGroup__summaryText">
+										<h3 class="pb-albumPhotoGroup__title">{groupTitle || 'Photos'}</h3>
+										<p class="pb-albumPhotoGroup__meta">
+											{groupCount}
+											{#if locationLabel}
+												{' · '}{locationLabel}
+											{/if}
+										</p>
+									</span>
+									<span class="pb-albumPhotoGroup__chevron" aria-hidden="true"></span>
+								</summary>
+								{#if mountedPhotoGroups[section.group._id]}
+									<div class="pb-albumPhotoGroup__panel">
+										{#if MultiLangUtils.getHTMLValue(section.group.description, $currentLanguage)}
+											<div class="pb-albumPhotoGroup__desc">
+												{@html MultiLangUtils.getHTMLValue(section.group.description, $currentLanguage)}
+											</div>
+										{/if}
+										{@render photosGrid(section.photos)}
 									</div>
 								{/if}
-								{#if section.group.location}
-									{@const locationLabel = locationHierarchyLabel(section.group.location, $currentLanguage)}
-									{#if locationLabel}
-										<p class="pb-albumPhotoGroup__location">
-											{locationLabel}
-										</p>
-									{/if}
-								{/if}
-								{@render photosGrid(section.photos)}
-							</section>
+							</details>
 						{/if}
 					{/each}
 					{#if photoGroupLayout.ungrouped.length > 0}
-						{#if showGridSectionHeadings || photoGroupLayout.groups.some((s) => s.photos.length > 0)}
-							<h3 class="pb-albumGallery__sectionTitle">
-								Photos
-							</h3>
-						{/if}
-						{@render photosGrid(photoGroupLayout.ungrouped)}
+						<details class="pb-albumPhotoGroup" ontoggle={(event) => markGroupMounted('__ungrouped', event)}>
+							<summary>
+								<span class="pb-albumPhotoGroup__summaryText">
+									<h3 class="pb-albumPhotoGroup__title">Photos</h3>
+									<p class="pb-albumPhotoGroup__meta">{photoGroupLayout.ungrouped.length}</p>
+								</span>
+								<span class="pb-albumPhotoGroup__chevron" aria-hidden="true"></span>
+							</summary>
+							{#if mountedPhotoGroups['__ungrouped']}
+								<div class="pb-albumPhotoGroup__panel">
+									{@render photosGrid(photoGroupLayout.ungrouped)}
+								</div>
+							{/if}
+						</details>
 					{/if}
 				{:else if cardDataType === 'both' && mixedDisplayMode === 'grouped'}
 					{#if albumItems.length > 0}
@@ -1224,7 +1316,7 @@
 						{/each}
 					</div>
 				{/if}
-				{#if showAlbumLoadMore}
+				{#if showAlbumLoadMore && (!photoGroupLayout || backgroundPagesStopped)}
 					<div class="pb-albumGallery__loadMoreWrap">
 						<button
 							type="button"

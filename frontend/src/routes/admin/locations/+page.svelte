@@ -27,7 +27,6 @@
 		locationDisplayName,
 		type GeoLevel
 	} from '$lib/utils/location-hierarchy';
-	import LocationCascadeSelect from '$lib/components/admin/LocationCascadeSelect.svelte';
 
 	let { data }: { data: PageData } = $props();
 
@@ -242,7 +241,6 @@
 	let searchTerm = $state('');
 	let categoryFilter = $state('all');
 	let editingLocation = $state<Location | null>(null);
-	let parentPickerId = $state('');
 	let locationToDelete = $state<Location | null>(null);
 	let importExportBusy = $state(false);
 	let geocodeBusy = $state(false);
@@ -321,20 +319,17 @@
 		formData.geoLevel = level;
 		if (!level) {
 			formData.parentId = '';
-			parentPickerId = '';
 			return;
 		}
 		if (level === 'name') setFormKind('place');
 		else setFormKind('area');
 		if (allowedParentLevels(level) === null) {
 			formData.parentId = '';
-			parentPickerId = '';
 			return;
 		}
 		const allowed = allowedParentLevels(level) ?? [];
 		const parent = $loaderItems.find((item) => item._id === formData.parentId);
 		if (!parent?.geoLevel || !allowed.includes(parent.geoLevel)) formData.parentId = '';
-		parentPickerId = formData.parentId;
 	}
 
 	function levelLabelKey(level: string | undefined): string {
@@ -477,101 +472,6 @@
 		if (city && knownText('city', city) && !citySuggestions.some((value) => sameText(value, city))) {
 			formData.city = '';
 		}
-	}
-
-	const parentPickerLocations = $derived.by(() => {
-		const level = formData.geoLevel;
-		if (!isGeoLevel(level) || allowedParentLevels(level) === null) return [];
-		const blocked = new Set<string>();
-		if (editingLocation) {
-			const childrenOf = new Map<string, string[]>();
-			for (const item of $loaderItems) {
-				if (!item.parentId) continue;
-				const list = childrenOf.get(item.parentId) ?? [];
-				list.push(item._id);
-				childrenOf.set(item.parentId, list);
-			}
-			const stack = [editingLocation._id];
-			while (stack.length > 0) {
-				const id = stack.pop()!;
-				if (blocked.has(id)) continue;
-				blocked.add(id);
-				for (const childId of childrenOf.get(id) ?? []) stack.push(childId);
-			}
-		}
-		return $loaderItems.filter((item) => !blocked.has(item._id));
-	});
-
-	function parentDepth(level: string): 'country' | 'state' | 'city' {
-		if (!isGeoLevel(level)) return 'city';
-		const needed = allowedParentLevels(level)?.[0];
-		if (needed === 'country' || needed === 'state' || needed === 'city') return needed;
-		return 'city';
-	}
-
-	async function ensureHierarchyNode(id: string): Promise<Location | null> {
-		const match = /^text:(country|state|city):([\s\S]+)$/.exec(id);
-		if (!match) return $loaderItems.find((item) => item._id === id) ?? null;
-		const level = match[1] as 'country' | 'state' | 'city';
-		const text = match[2].trim();
-		if (!text) return null;
-		const existing = $loaderItems.find(
-			(item) => item.geoLevel === level && locationDisplayName(item.name, $currentLanguage).toLowerCase() === text.toLowerCase()
-		);
-		if (existing) return existing;
-		const parentId = level === 'country' ? '' : formData.parentId;
-		if (level !== 'country' && !parentId) return null;
-		const response = await fetch('/api/admin/locations', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			credentials: 'include',
-			body: JSON.stringify({
-				name: { en: text },
-				geoLevel: level,
-				locationKind: 'area',
-				parentId,
-				category: 'custom',
-				isActive: true
-			})
-		});
-		if (!response.ok) return null;
-		const body = await response.json();
-		const created = body.data || body;
-		if (!created?._id) return null;
-		const location = {
-			...created,
-			_id: String(created._id),
-			geoLevel: isGeoLevel(created.geoLevel) ? created.geoLevel : level,
-			name: created.name || { en: text }
-		} as Location;
-		loaderItems.update((items) => (items.some((item) => item._id === location._id) ? items : [...items, location]));
-		return location;
-	}
-
-	async function chooseParent(id: string) {
-		parentPickerId = id;
-		const level = formData.geoLevel;
-		const allowed = isGeoLevel(level) ? (allowedParentLevels(level) ?? []) : [];
-		if (!id) {
-			formData.parentId = '';
-			return;
-		}
-		const picked = id.startsWith('text:') ? await ensureHierarchyNode(id) : $loaderItems.find((item) => item._id === id);
-		if (!picked) {
-			formData.parentId = '';
-			return;
-		}
-		if (id.startsWith('text:')) parentPickerId = picked._id;
-		const pickedLevel = isGeoLevel(picked.geoLevel)
-			? picked.geoLevel
-			: id.startsWith('text:country:')
-				? 'country'
-				: id.startsWith('text:state:')
-					? 'state'
-					: id.startsWith('text:city:')
-						? 'city'
-						: '';
-		formData.parentId = pickedLevel && allowed.includes(pickedLevel) ? picked._id : '';
 	}
 
 	function setFormKind(k: 'place' | 'area') {
@@ -1248,43 +1148,6 @@
 	</div>
 </div>
 
-{#snippet hierarchyFields()}
-	<div>
-		<label for="location-level" class="block text-sm font-medium text-(--color-surface-800-200) mb-2">
-			{$t('admin.locationLevelLabel')}
-		</label>
-		<select
-			id="location-level"
-			class="w-full px-3 py-2 border border-surface-300-700 rounded-md shadow-sm focus:ring-2 focus:ring-(--color-primary-500) focus:border-(--color-primary-500)"
-			value={formData.geoLevel}
-			onchange={(event) => setFormLevel((event.currentTarget as HTMLSelectElement).value as GeoLevel | '')}
-		>
-			<option value="">{$t('admin.locationLevelNone')}</option>
-			<option value="country">{$t('admin.locationLevelCountry')}</option>
-			<option value="state">{$t('admin.locationLevelState')}</option>
-			<option value="city">{$t('admin.locationLevelCity')}</option>
-			<option value="name">{$t('admin.locationLevelName')}</option>
-		</select>
-		<p class="text-xs text-(--color-surface-600-400) mt-1">{$t('admin.locationHierarchyHint')}</p>
-	</div>
-	{#if isGeoLevel(formData.geoLevel) && allowedParentLevels(formData.geoLevel)}
-		<div>
-			<p class="mb-2 block text-sm font-medium text-(--color-surface-800-200)">
-				{$t('admin.locationParentLabel')}
-			</p>
-			<LocationCascadeSelect
-				idPrefix="location-parent"
-				locations={parentPickerLocations}
-				value={parentPickerId}
-				deepest={parentDepth(formData.geoLevel)}
-				useFields={true}
-				commitText={true}
-				onSelect={chooseParent}
-			/>
-		</div>
-	{/if}
-{/snippet}
-
 {#snippet treeNode(node: LocationTreeNode, depth: number)}
 	<div style="margin-left: {depth * 1.25}rem">
 		<div class="mb-1 flex items-center gap-2 rounded-md border border-surface-200-800 bg-surface-50-950 px-3 py-2">
@@ -1401,8 +1264,6 @@
 						</button>
 					</div>
 				</div>
-
-				{@render hierarchyFields()}
 
 				<div>
 					<span class="block text-sm font-medium text-(--color-surface-800-200) mb-2">
@@ -1695,8 +1556,6 @@
 						</button>
 					</div>
 				</div>
-
-				{@render hierarchyFields()}
 
 				<div>
 					<span class="block text-sm font-medium text-(--color-surface-800-200) mb-2">
