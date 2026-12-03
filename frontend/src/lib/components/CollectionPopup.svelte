@@ -253,7 +253,7 @@
 {#if isOpen}
 	<!-- Backdrop -->
 	<div
-		class="fixed inset-0 bg-black bg-opacity-50 z-[99]"
+		class="fixed inset-0 bg-black bg-opacity-50 z-99"
 		on:click={onClose}
 		on:keydown={handleBackdropKeydown}
 		role="button"
@@ -264,7 +264,7 @@
 
 	<!-- Popup -->
 	<div
-		class="fixed inset-0 z-[100] flex items-center justify-center p-4"
+		class="fixed inset-0 z-100 flex items-center justify-center p-4"
 		role="presentation"
 		style="pointer-events: none;"
 	>

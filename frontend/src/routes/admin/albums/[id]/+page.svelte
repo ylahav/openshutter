@@ -1990,7 +1990,7 @@
 			<p class="mb-4 text-sm text-(--color-surface-600-400)">
 				{$t('admin.bulkTagPersonDialogDescription')}
 			</p>
-			<div class="mb-4 min-h-[200px] flex-1 overflow-y-auto rounded-md border border-surface-200-800 p-3">
+			<div class="mb-4 min-h-50 flex-1 overflow-y-auto rounded-md border border-surface-200-800 p-3">
 				{#if people.length === 0}
 					<p class="text-sm text-(--color-surface-600-400)">{$t('admin.loadingPeople')}</p>
 				{:else}
