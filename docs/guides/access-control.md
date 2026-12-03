@@ -157,7 +157,7 @@ const albums = await db.collection('albums').find(query).toArray()
 #### Admin Endpoints
 - `GET /api/admin/albums/[id]/photos` - Get photos for cover selection
 - `PUT /api/admin/albums/[id]/cover-photo` - Set album cover photo
-- `PUT /api/admin/albums/[id]/photo-groups` - Replace the album’s photo groups (`AdminOrOwnerGuard`; owners only for albums they created). Body: `{ groups: [{ _id?, title, description, photoIds, locationId?, order? }] }`. Each photo may belong to at most one group (first group wins); IDs not in the album are dropped. `locationId` is optional and does not change each photo’s location. Admin **Add to group** (bulk bar on album detail) uses this same PUT. Guide: [`PHOTO_GROUPS.md`](./PHOTO_GROUPS.md).
+- `PUT /api/admin/albums/[id]/photo-groups` - Replace the album’s photo groups (`AdminOrOwnerGuard`; owners only for albums they created). Body: `{ groups: [{ _id?, title, description, photoIds, locationId?, leadingPhotoId?, order? }] }`. Each photo may belong to at most one group (first group wins); IDs not in the album are dropped. `locationId` is optional and does not change each photo’s location. `leadingPhotoId` must be one of that group’s photos, or it is dropped. When it is omitted, the visitor album shows a random published photo from the group and does not store that pick. Admin **Add to group** (bulk bar on album detail) uses this same PUT. Guide: [`PHOTO_GROUPS.md`](./PHOTO_GROUPS.md).
 
 ## Frontend Implementation
 

@@ -32,6 +32,7 @@
 		storageProvider: string;
 		photoCount: number;
 		level: number;
+		parentAlbumId?: string | null;
 		parentPath?: string;
 		coverPhotoId?: string;
 		lookId?: string | null;

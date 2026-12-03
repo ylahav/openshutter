@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
   import { currentLanguage } from '$stores/language';
   import { MultiLangUtils } from '$utils/multiLang';
   import { logger } from '$lib/utils/logger';
@@ -9,6 +8,7 @@
     alias?: string;
     name: any;
     parentAlbumId?: string;
+    ancestorAlbums?: Array<{ _id: string; alias?: string; name: any }>;
   }
 
   interface BreadcrumbItem {
@@ -40,30 +40,74 @@
     return { basePath: '/albums', rootName: 'Albums' };
   }
 
+  function isAdminRole() {
+    return role === 'admin' || role === 'owner';
+  }
+
+  /** ObjectId string from a string, a populated album, or an extended JSON id. */
+  function parentIdOf(source: { parentAlbumId?: unknown } | null | undefined): string {
+    const raw = source?.parentAlbumId;
+    if (!raw || raw === 'null') return '';
+    if (typeof raw === 'string') return raw;
+    if (typeof raw === 'object') {
+      const record = raw as { _id?: unknown; $oid?: unknown };
+      if (record._id) return String(record._id);
+      if (record.$oid) return String(record.$oid);
+    }
+    return '';
+  }
+
+  function unwrapAlbum(payload: unknown): TemplateAlbum | null {
+    if (!payload || typeof payload !== 'object') return null;
+    const record = payload as { data?: unknown; _id?: unknown };
+    const source =
+      record.data && typeof record.data === 'object' && (record.data as { _id?: unknown })._id
+        ? (record.data as Record<string, unknown>)
+        : (record as Record<string, unknown>);
+    if (!source._id) return null;
+    const parentAlbumId = parentIdOf(source);
+    return {
+      _id: String(source._id),
+      alias: typeof source.alias === 'string' ? source.alias : undefined,
+      name: source.name,
+      parentAlbumId: parentAlbumId || undefined,
+      ancestorAlbums: Array.isArray(source.ancestorAlbums)
+        ? (source.ancestorAlbums as TemplateAlbum['ancestorAlbums'])
+        : undefined,
+    };
+  }
+
+  function albumFetchUrl(id: string) {
+    return isAdminRole() ? `/api/admin/albums/${id}` : `/api/albums/${id}`;
+  }
+
+  async function fetchAlbum(id: string): Promise<TemplateAlbum | null> {
+    const res = await fetch(albumFetchUrl(id));
+    if (!res.ok) return null;
+    return unwrapAlbum(await res.json());
+  }
+
   async function loadAlbum() {
     if (album) {
-      currentAlbum = album;
+      currentAlbum = unwrapAlbum(album) ?? album;
       return;
     }
-    
+
     if (albumId) {
       try {
-        const res = await fetch(`/api/albums/${albumId}`);
-        if (res.ok) {
-          const data = await res.json();
-          currentAlbum = data;
-        }
+        currentAlbum = await fetchAlbum(albumId);
       } catch (err) {
         logger.error('Failed to fetch album:', err);
       }
     }
   }
 
-  async function buildBreadcrumbs() {
+  async function buildBreadcrumbs(token: number) {
     try {
       loading = true;
       await loadAlbum();
-      
+      if (token !== breadcrumbRequest) return;
+
       if (!currentAlbum) {
         breadcrumbs = [];
         return;
@@ -80,28 +124,32 @@
         href: basePath,
       });
 
-      // Parent chain - build full path
+      // Parent chain - root first. Prefer ancestors already on the album.
       const parentChain: TemplateAlbum[] = [];
-      let currentParentId = currentAlbum.parentAlbumId;
-
-      while (currentParentId) {
-        try {
-          const res = await fetch(`/api/albums/${currentParentId}`);
-          if (!res.ok) break;
-          const parent = await res.json();
-          if (!parent) break;
-          parentChain.push(parent);
-          currentParentId = parent.parentAlbumId;
-        } catch (err) {
-          logger.error('Failed to fetch parent album:', err);
-          break;
+      const knownAncestors = currentAlbum.ancestorAlbums?.filter((parent) => parent?._id) ?? [];
+      if (knownAncestors.length > 0) {
+        parentChain.push(...knownAncestors);
+      } else {
+        const seen = new Set<string>([currentAlbum._id]);
+        let currentParentId = parentIdOf(currentAlbum);
+        while (currentParentId && !seen.has(currentParentId) && parentChain.length < 20) {
+          seen.add(currentParentId);
+          try {
+            const parent = await fetchAlbum(currentParentId);
+            if (token !== breadcrumbRequest) return;
+            if (!parent) break;
+            parentChain.push(parent);
+            currentParentId = parentIdOf(parent);
+          } catch (err) {
+            logger.error('Failed to fetch parent album:', err);
+            break;
+          }
         }
+        parentChain.reverse();
       }
 
       // Add all parents in order (root -> ... -> parent -> current)
-      parentChain
-        .reverse()
-        .forEach((parent) => {
+      parentChain.forEach((parent) => {
           const parentHref =
             role === 'public' ? `${basePath}/${parent.alias || parent._id}` : `${basePath}/${parent._id}`;
           items.push({
@@ -123,8 +171,10 @@
         href: currentHref,
       });
 
+      if (token !== breadcrumbRequest) return;
       breadcrumbs = items;
     } catch (err) {
+      if (token !== breadcrumbRequest) return;
       logger.error('Failed to build breadcrumbs:', err);
       const { basePath, rootName } = getBasePathAndRootName();
       
@@ -150,12 +200,18 @@
         breadcrumbs = [];
       }
     } finally {
-      loading = false;
+      if (token === breadcrumbRequest) loading = false;
     }
   }
 
-  onMount(() => {
-    buildBreadcrumbs();
+  let builtFor = '';
+  let breadcrumbRequest = 0;
+  $effect(() => {
+    const key = `${album?._id ?? albumId ?? ''}|${parentIdOf(album)}|${role}|${currentPage ?? ''}`;
+    if (key === builtFor) return;
+    builtFor = key;
+    const token = ++breadcrumbRequest;
+    buildBreadcrumbs(token);
   });
 </script>
 
@@ -164,7 +220,7 @@
     <span>Loading...</span>
   </nav>
 {:else}
-  <nav class="flex items-center space-x-2 text-sm mb-2" aria-label="Breadcrumb">
+  <nav class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm mb-2" aria-label="Breadcrumb">
     {#each breadcrumbs as item, index}
       {@const isLast = index === breadcrumbs.length - 1}
       {@const displayName =

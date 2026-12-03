@@ -1174,6 +1174,7 @@
 			<AlbumPhotoGroups
 				albumId={album._id}
 				groups={album.photoGroups ?? []}
+				photos={photos}
 				onsaved={(next) => {
 					album = { ...album, photoGroups: next };
 				}}

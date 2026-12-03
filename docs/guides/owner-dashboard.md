@@ -52,7 +52,7 @@ The Owner Dashboard provides a focused interface for users with the 'owner' role
 - Edit own albums only
 - Delete own albums only
 - Set album privacy and featured status
-- **Photo groups** on album detail (`/admin/albums/:id`, same page Editors use): create empty groups (title, description, order), then select photos and **Add to group** (bulk action). Saved via `PUT /api/admin/albums/:id/photo-groups` (ownership enforced). The public album opens each group as a closed accordion. Guide: [`PHOTO_GROUPS.md`](./PHOTO_GROUPS.md).
+- **Photo groups** on album detail (`/admin/albums/:id`, same page Editors use): create empty groups (title, description, optional location, optional leading photo, order), then select photos and **Add to group** (bulk action). **Random** leaves the leading photo unset. Saved via `PUT /api/admin/albums/:id/photo-groups` (ownership enforced). The public album opens each group as a closed accordion and shows a random published photo from the group when none was chosen. Guide: [`PHOTO_GROUPS.md`](./PHOTO_GROUPS.md).
 
 #### Album Cards Display
 - Cover photo thumbnail
@@ -82,6 +82,7 @@ The Owner Dashboard provides a focused interface for users with the 'owner' role
 - Pre-populated with existing data
 - Only accessible for albums created by the user
 - Updates album information and settings
+- The trail at the top of album management and album edit includes parent albums (Albums Management, then each parent, then this album)
 
 #### Album Deletion
 - Confirmation dialog before deletion

@@ -948,6 +948,33 @@
 		mountedPhotoGroups = { ...mountedPhotoGroups, [id]: true };
 	}
 
+	const randomLeadByGroup = new Map<string, string>();
+
+	function groupLeadingUrl(
+		group: { _id?: string; leadingPhotoId?: string | null; leadingPhoto?: Record<string, unknown> | null },
+		photos: AlbumCard[],
+	): string {
+		const explicitId = group.leadingPhotoId ? String(group.leadingPhotoId) : '';
+		const attached = group.leadingPhoto as AlbumCard | undefined;
+		const attachedId = attached?._id ? String(attached._id) : '';
+		const preferredId = explicitId || attachedId;
+		const loaded = preferredId
+			? photos.find((photo) => String(photo._id ?? '') === preferredId)
+			: undefined;
+		let source = (loaded || attached) as AlbumCard | undefined;
+		if (!source && !explicitId && browser && photos.length > 0) {
+			const groupKey = group._id ? String(group._id) : '';
+			const cachedId = groupKey ? randomLeadByGroup.get(groupKey) : '';
+			source = cachedId ? photos.find((photo) => String(photo._id ?? '') === cachedId) : undefined;
+			if (!source) {
+				source = photos[Math.floor(Math.random() * photos.length)];
+				if (groupKey && source?._id) randomLeadByGroup.set(groupKey, String(source._id));
+			}
+		}
+		if (!source) return '';
+		return getPhotoGridUrl(source, '') || (typeof source.coverUrl === 'string' ? source.coverUrl : '');
+	}
+
 	function groupThumbUrl(photo: AlbumCard): string {
 		if ((photo as { mediaType?: string }).mediaType === 'video') {
 			return typeof photo.coverUrl === 'string' ? photo.coverUrl : '';
@@ -962,6 +989,7 @@
 		mountedPhotoGroups = {};
 		backgroundPagesStopped = false;
 		prefetchedThumbs.clear();
+		randomLeadByGroup.clear();
 	});
 
 	$effect(() => {
@@ -1194,29 +1222,43 @@
 								? locationHierarchyLabel(section.group.location, $currentLanguage)
 								: ''}
 							{@const groupCount = section.group.photoIds?.length || section.photos.length}
+							{@const groupDescription = MultiLangUtils.getHTMLValue(section.group.description, $currentLanguage)}
+							{@const leadingUrl = groupLeadingUrl(section.group, section.photos)}
 							<details
 								class="pb-albumPhotoGroup"
 								ontoggle={(event) => markGroupMounted(section.group._id, event)}
 							>
 								<summary>
-									<span class="pb-albumPhotoGroup__summaryText">
-										<h3 class="pb-albumPhotoGroup__title">{groupTitle || 'Photos'}</h3>
-										<p class="pb-albumPhotoGroup__meta">
-											{groupCount}
-											{#if locationLabel}
-												{' · '}{locationLabel}
-											{/if}
-										</p>
+									<span class="pb-albumPhotoGroup__head">
+										<span class="pb-albumPhotoGroup__summaryText">
+											<h3 class="pb-albumPhotoGroup__title">{groupTitle || 'Photos'}</h3>
+											<p class="pb-albumPhotoGroup__meta">
+												{groupCount}
+												{#if locationLabel}
+													{' · '}{locationLabel}
+												{/if}
+											</p>
+										</span>
+										<span class="pb-albumPhotoGroup__chevron" aria-hidden="true"></span>
 									</span>
-									<span class="pb-albumPhotoGroup__chevron" aria-hidden="true"></span>
+									{#if groupDescription || leadingUrl}
+										<div class="pb-albumPhotoGroup__lead">
+											{#if groupDescription}
+												<div
+													class="pb-albumPhotoGroup__desc"
+													onclick={(event) => event.stopPropagation()}
+												>
+													{@html groupDescription}
+												</div>
+											{/if}
+											{#if leadingUrl}
+												<img class="pb-albumPhotoGroup__leadPhoto" src={leadingUrl} alt="" />
+											{/if}
+										</div>
+									{/if}
 								</summary>
 								{#if mountedPhotoGroups[section.group._id]}
 									<div class="pb-albumPhotoGroup__panel">
-										{#if MultiLangUtils.getHTMLValue(section.group.description, $currentLanguage)}
-											<div class="pb-albumPhotoGroup__desc">
-												{@html MultiLangUtils.getHTMLValue(section.group.description, $currentLanguage)}
-											</div>
-										{/if}
 										{@render photosGrid(section.photos)}
 									</div>
 								{/if}

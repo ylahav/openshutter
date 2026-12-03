@@ -5,6 +5,10 @@ export type AlbumPhotoGroup = {
 	photoIds?: string[];
 	order?: number;
 	locationId?: string | null;
+	/** A photo in this group, shown on the closed visitor accordion. */
+	leadingPhotoId?: string | null;
+	/** Visitor payload: the leading photo document, so the accordion can show it before that page loads. */
+	leadingPhoto?: Record<string, unknown> | null;
 	location?: {
 		_id?: string;
 		name?: string | Record<string, string>;
@@ -32,6 +36,7 @@ export function serializeAlbumPhotoGroups(raw: unknown): AlbumPhotoGroup[] {
 		const photoIds = Array.isArray(row.photoIds)
 			? row.photoIds.map((id) => groupId(id)).filter(Boolean)
 			: [];
+		const leadingPhotoId = groupId(row.leadingPhotoId);
 		groups.push({
 			_id,
 			title: row.title ?? {},
@@ -39,7 +44,9 @@ export function serializeAlbumPhotoGroups(raw: unknown): AlbumPhotoGroup[] {
 			photoIds,
 			order: typeof row.order === 'number' ? row.order : index,
 			locationId: groupId(row.locationId) || null,
+			leadingPhotoId: leadingPhotoId && photoIds.includes(leadingPhotoId) ? leadingPhotoId : null,
 			...(row.location && typeof row.location === 'object' ? { location: row.location } : {}),
+			...(row.leadingPhoto && typeof row.leadingPhoto === 'object' ? { leadingPhoto: row.leadingPhoto } : {}),
 		});
 	});
 	return groups.sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a._id.localeCompare(b._id));
@@ -99,8 +106,12 @@ export function removePhotosFromGroups(
 	const drop = new Set(photoIds.map((id) => groupId(id)).filter(Boolean));
 	const parsed = serializeAlbumPhotoGroups(groups);
 	if (drop.size === 0) return parsed;
-	return parsed.map((g) => ({
-		...g,
-		photoIds: (g.photoIds ?? []).filter((id) => !drop.has(id)),
-	}));
+	return parsed.map((g) => {
+		const photoIds = (g.photoIds ?? []).filter((id) => !drop.has(id));
+		return {
+			...g,
+			photoIds,
+			leadingPhotoId: g.leadingPhotoId && photoIds.includes(g.leadingPhotoId) ? g.leadingPhotoId : null,
+		};
+	});
 }

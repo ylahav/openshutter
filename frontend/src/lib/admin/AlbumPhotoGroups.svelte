@@ -9,18 +9,30 @@
 	import { adminBtnPrimarySm, adminBtnSecondary } from '$lib/admin/admin-cerberus';
 	import { locationHierarchyLabel } from '$lib/utils/location-hierarchy';
 	import LocationCascadeSelect from '$lib/components/admin/LocationCascadeSelect.svelte';
+	import { getPhotoGridUrl } from '$lib/utils/photoUrl';
 	import {
 		serializeAlbumPhotoGroups,
 		type AlbumPhotoGroup
 	} from '$lib/utils/photo-groups';
 
+	type GroupPhoto = {
+		_id: string;
+		title?: unknown;
+		filename?: string;
+		originalName?: string;
+		storage?: unknown;
+		url?: string;
+	};
+
 	let {
 		albumId,
 		groups = [],
+		photos = [],
 		onsaved
 	}: {
 		albumId: string;
 		groups?: AlbumPhotoGroup[];
+		photos?: GroupPhoto[];
 		onsaved?: (next: AlbumPhotoGroup[]) => void;
 	} = $props();
 
@@ -55,6 +67,7 @@
 				typeof g.description === 'object' && g.description ? { ...g.description } : g.description || {},
 			photoIds: [...(g.photoIds ?? [])],
 			locationId: g.locationId || null,
+			leadingPhotoId: g.leadingPhotoId || null,
 		}));
 	});
 
@@ -78,6 +91,7 @@
 				description: {},
 				photoIds: [],
 				locationId: null,
+				leadingPhotoId: null,
 				order: draft.length,
 			},
 		];
@@ -87,6 +101,16 @@
 	function removeGroup(id: string) {
 		draft = draft.filter((g) => g._id !== id).map((g, i) => ({ ...g, order: i }));
 		if (expandedId === id) expandedId = '';
+	}
+
+	function photosInGroup(group: AlbumPhotoGroup): GroupPhoto[] {
+		const ids = new Set(group.photoIds ?? []);
+		return photos.filter((photo) => ids.has(photo._id));
+	}
+
+	function photoLabel(photo: GroupPhoto): string {
+		const title = MultiLangUtils.getTextValue(photo.title, $currentLanguage);
+		return title || photo.originalName || photo.filename || 'Photo';
 	}
 
 	function moveGroup(index: number, dir: -1 | 1) {
@@ -108,6 +132,7 @@
 				description: g.description ?? {},
 				photoIds: g.photoIds ?? [],
 				locationId: g.locationId || null,
+				leadingPhotoId: g.leadingPhotoId || null,
 				order: i,
 			}));
 			const response = await fetch(`/api/admin/albums/${albumId}/photo-groups`, {
@@ -216,6 +241,49 @@
 										draft = draft.map((g) => (g._id === group._id ? { ...g, locationId: locationId || null } : g));
 									}}
 								/>
+							</div>
+							<div>
+								<p class="mb-1 block text-sm font-medium">Leading photo</p>
+								{#if photosInGroup(group).length === 0}
+									<p class="text-sm text-(--color-surface-600-400)">
+										Add photos to this group, then choose one as the leading photo. Until then, the public album shows a random photo from the group.
+									</p>
+								{:else}
+									<div class="flex gap-2 overflow-x-auto pb-1">
+										<button
+											type="button"
+											class="shrink-0 rounded-md border px-3 py-2 text-xs {group.leadingPhotoId
+												? 'border-surface-300-700 text-(--color-surface-700-300)'
+												: 'border-(--color-primary-600) text-(--color-primary-700)'}"
+											onclick={() => {
+												draft = draft.map((g) => (g._id === group._id ? { ...g, leadingPhotoId: null } : g));
+											}}
+										>
+											Random
+										</button>
+										{#each photosInGroup(group) as photo (photo._id)}
+											{@const thumb = getPhotoGridUrl(photo, '')}
+											<button
+												type="button"
+												class="w-24 shrink-0 overflow-hidden rounded-md border text-left {group.leadingPhotoId === photo._id
+													? 'border-(--color-primary-600) ring-2 ring-(--color-primary-500)'
+													: 'border-surface-300-700'}"
+												onclick={() => {
+													draft = draft.map((g) =>
+														g._id === group._id ? { ...g, leadingPhotoId: photo._id } : g
+													);
+												}}
+											>
+												{#if thumb}
+													<img src={thumb} alt="" class="h-16 w-full object-cover" />
+												{/if}
+												<span class="block truncate px-1 py-1 text-[11px] text-(--color-surface-800-200)">
+													{photoLabel(photo)}
+												</span>
+											</button>
+										{/each}
+									</div>
+								{/if}
 							</div>
 							<p class="text-sm text-(--color-surface-600-400)">
 								Photos in this group are shown in the accordion in the Photos section below.

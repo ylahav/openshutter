@@ -127,6 +127,7 @@ export interface Album {
     photoIds?: string[]
     order?: number
     locationId?: string | null
+    leadingPhotoId?: string | null
   }>
   photoCount: number
   firstPhotoDate?: Date // Date of the earliest photo in the album

@@ -1,7 +1,8 @@
-## [Unreleased]
+## [1.7.4] - 2026-12-03
 
 ### Changed
-- **Album groups.** A public album with photo groups opens as a closed accordion per group. Photos load when a group is opened, and later pages and thumbnails continue in the background.
+- **Album groups.** A public album with photo groups opens as a closed accordion per group: title, then the description and leading photo side by side. Photos load when a group is opened, and later pages and thumbnails continue in the background. A group can have a leading photo, chosen from the photos in that group. When none is chosen, the album shows a random published photo from the group. That pick is not saved.
+- **Album trail.** Album management and album edit show parent albums between Albums Management and the current album. Unpublished parents stay in the trail.
 - **Location editor.** The Hierarchy dropdown is gone. Country, state, and city are the fields that place a location.
 - **Location picking.** Choosing a name fills country, state, and city when that place has them. Choosing a city or state fills the fields above it the same way.
 

@@ -1106,7 +1106,9 @@ export class AlbumsService {
       parentAlbumId: album.parentAlbumId ? album.parentAlbumId.toString() : null,
       coverPhotoId: album.coverPhotoId ? (album.coverPhotoId._id ? album.coverPhotoId._id.toString() : album.coverPhotoId.toString()) : null,
       createdBy: album.createdBy ? album.createdBy.toString() : null,
-      photoGroups: await this.withGroupLocations(serializePhotoGroups((album as { photoGroups?: unknown }).photoGroups)),
+      photoGroups: await this.withGroupLeadingPhotos(
+        await this.withGroupLocations(serializePhotoGroups((album as { photoGroups?: unknown }).photoGroups)),
+      ),
       ancestorAlbums,
     };
     
@@ -1365,6 +1367,71 @@ export class AlbumsService {
     return {
       data: rootAlbums
     };
+  }
+
+  /** Attach a published leading photo so the closed group accordion can show it immediately. */
+  private async withGroupLeadingPhotos<
+    T extends { _id?: string; leadingPhotoId?: string; photoIds?: string[] },
+  >(groups: T[]) {
+    const ready = {
+      isPublished: true,
+      processingStatus: { $nin: ['pending', 'processing', 'failed'] },
+    };
+    const explicitIds = [
+      ...new Set(
+        groups
+          .map((group) => group.leadingPhotoId)
+          .filter((id): id is string => !!id && Types.ObjectId.isValid(id)),
+      ),
+    ];
+    const explicitDocs =
+      explicitIds.length === 0
+        ? []
+        : await this.photoModel
+            .find({ _id: { $in: explicitIds.map((id) => new Types.ObjectId(id)) }, ...ready })
+            .select({ storage: 1, url: 1, title: 1, filename: 1, originalFilename: 1 })
+            .lean()
+            .exec();
+    const byId = new Map(explicitDocs.map((doc) => [String(doc._id), doc]));
+
+    const randomByGroup = new Map<string, (typeof explicitDocs)[number]>();
+    await Promise.all(
+      groups.map(async (group, index) => {
+        if (group.leadingPhotoId && byId.has(group.leadingPhotoId)) return;
+        if (group.leadingPhotoId) return;
+        const pool = (group.photoIds ?? []).filter((id) => Types.ObjectId.isValid(id));
+        if (pool.length === 0) return;
+        const [photo] = await this.photoModel.aggregate([
+          {
+            $match: {
+              _id: { $in: pool.map((id) => new Types.ObjectId(id)) },
+              ...ready,
+            },
+          },
+          { $sample: { size: 1 } },
+          { $project: { storage: 1, url: 1, title: 1, filename: 1, originalFilename: 1 } },
+        ]);
+        if (photo) randomByGroup.set(group._id || String(index), photo);
+      }),
+    );
+
+    return groups.map((group, index) => {
+      const photo =
+        (group.leadingPhotoId ? byId.get(group.leadingPhotoId) : undefined) ||
+        randomByGroup.get(group._id || String(index));
+      if (!photo) return group;
+      return {
+        ...group,
+        leadingPhoto: {
+          _id: String(photo._id),
+          storage: photo.storage,
+          url: (photo as { url?: string }).url,
+          title: photo.title,
+          filename: photo.filename,
+          originalName: (photo as { originalFilename?: string }).originalFilename,
+        },
+      };
+    });
   }
 
   /** Attach each group's location name and ancestor path for the visitor album. */

@@ -47,6 +47,29 @@ describe('photo groups', () => {
 		expect(next[1].photoIds).toEqual(['2', '1', '3']);
 	});
 
+	it('keeps a leading photo that belongs to the group', () => {
+		const groups = serializeAlbumPhotoGroups([
+			{ _id: 'g1', order: 0, photoIds: ['1', '2'], leadingPhotoId: '2' },
+		]);
+		expect(groups[0].leadingPhotoId).toBe('2');
+	});
+
+	it('drops a leading photo that is not in the group', () => {
+		const groups = serializeAlbumPhotoGroups([
+			{ _id: 'g1', order: 0, photoIds: ['1'], leadingPhotoId: '9' },
+		]);
+		expect(groups[0].leadingPhotoId).toBeNull();
+	});
+
+	it('clears the leading photo when that photo leaves the group', () => {
+		const next = removePhotosFromGroups(
+			[{ _id: 'g1', order: 0, photoIds: ['1', '2'], leadingPhotoId: '2' }],
+			['2'],
+		);
+		expect(next[0].photoIds).toEqual(['1']);
+		expect(next[0].leadingPhotoId).toBeNull();
+	});
+
 	it('keeps a group location id', () => {
 		const groups = serializeAlbumPhotoGroups([
 			{ _id: 'g1', order: 0, photoIds: [], locationId: 'abc' },

@@ -135,7 +135,7 @@ To provide a modern, scalable, and user-friendly photo gallery management system
 - Album hierarchy is maintained correctly
 - Privacy settings work as expected
 - Multi-language support functions properly
-- Photo groups can be created empty, ordered, and assigned photos via the album bulk **Add to group** action; the public album opens each group as a closed accordion, then an accordion for ungrouped photos
+- Photo groups can be created empty, ordered, and assigned photos via the album bulk **Add to group** action. A group can have a leading photo. The public album opens each group as a closed accordion (title, then description and leading photo; a random published photo from the group when none is chosen), then an accordion for ungrouped photos
 
 ### 3. Photo Management
 
@@ -602,7 +602,7 @@ Operational notes:
 - **Batch photo tagging** ✅
 - **Owner user case with dedicated dashboard** ✅
 - **Album ownership tracking and access control** ✅
-- **Album photo groups** ✅ — titled, ordered photo sections; empty groups + bulk **Add to group** (`PUT /api/admin/albums/:id/photo-groups`). Guide: [`PHOTO_GROUPS.md`](../guides/PHOTO_GROUPS.md).
+- **Album photo groups** ✅ — titled, ordered photo sections with an optional leading photo; empty groups + bulk **Add to group** (`PUT /api/admin/albums/:id/photo-groups`). No leading photo shows a random published photo from the group on the public album. Guide: [`PHOTO_GROUPS.md`](../guides/PHOTO_GROUPS.md).
 - **Modern template system with CSS Modules** ✅
 - **CSS variables system for consistent theming** ✅
 - **Hero sections with dynamic background images** ✅
