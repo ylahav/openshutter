@@ -21,7 +21,6 @@
 		value = '',
 		idPrefix = 'location-cascade',
 		deepest = 'name',
-		includeOther = true,
 		useFields = true,
 		commitText = false,
 		onSelect
@@ -30,7 +29,6 @@
 		value?: string;
 		idPrefix?: string;
 		deepest?: Level;
-		includeOther?: boolean;
 		/** Also offer the country, state, and city text stored on a place that is not in the tree. */
 		useFields?: boolean;
 		/** Report a text country, state, or city as the selection, not only a saved location. */
@@ -122,11 +120,10 @@
 	}
 
 	function stateChoices(): Option[] {
-		if (!countryId) return [];
 		const options: Option[] = [];
 		const seen = new Set<string>();
 		for (const item of locations) {
-			if (item.geoLevel !== 'state' || !matchesCountry(item)) continue;
+			if (item.geoLevel !== 'state' || (countryId && !matchesCountry(item))) continue;
 			const text = label(item).trim();
 			if (!text || seen.has(text.toLowerCase())) continue;
 			seen.add(text.toLowerCase());
@@ -135,7 +132,7 @@
 		if (useFields) {
 			for (const item of locations) {
 				const text = (item.state || '').trim();
-				if (!text || !matchesCountry(item) || seen.has(text.toLowerCase())) continue;
+				if (!text || (countryId && !matchesCountry(item)) || seen.has(text.toLowerCase())) continue;
 				seen.add(text.toLowerCase());
 				options.push({ value: textKey('state', text), label: text });
 			}
@@ -144,11 +141,10 @@
 	}
 
 	function cityChoices(): Option[] {
-		if (!countryId) return [];
 		const options: Option[] = [];
 		const seen = new Set<string>();
 		for (const item of locations) {
-			if (item.geoLevel !== 'city' || !matchesCountry(item) || !matchesState(item)) continue;
+			if (item.geoLevel !== 'city' || (countryId && !matchesCountry(item)) || !matchesState(item)) continue;
 			const text = label(item).trim();
 			if (!text || seen.has(text.toLowerCase())) continue;
 			seen.add(text.toLowerCase());
@@ -157,7 +153,7 @@
 		if (useFields) {
 			for (const item of locations) {
 				const text = (item.city || '').trim();
-				if (!text || !matchesCountry(item) || !matchesState(item) || seen.has(text.toLowerCase())) continue;
+				if (!text || (countryId && !matchesCountry(item)) || !matchesState(item) || seen.has(text.toLowerCase())) continue;
 				seen.add(text.toLowerCase());
 				options.push({ value: textKey('city', text), label: text });
 			}
@@ -166,9 +162,8 @@
 	}
 
 	function nameChoices(): Option[] {
-		if (!countryId) return [];
 		return locations
-			.filter((item) => !isGrouping(item) && matchesCountry(item) && matchesState(item) && matchesCity(item))
+			.filter((item) => !isGrouping(item) && (!countryId || matchesCountry(item)) && matchesState(item) && matchesCity(item))
 			.map((item) => ({ value: item._id, label: label(item) }))
 			.sort((a, b) => a.label.localeCompare(b.label));
 	}
@@ -250,41 +245,27 @@
 	}
 
 	function choose(level: Level, id: string) {
-		if (level === 'country') {
-			countryId = id;
-			stateId = '';
-			cityId = '';
-			nameId = '';
-		} else if (level === 'state') {
-			stateId = id;
-			cityId = '';
-			nameId = '';
-		} else if (level === 'city') {
-			cityId = id;
-			nameId = '';
-		} else {
-			nameId = id;
-		}
-		if (!id) {
-			if (level === 'country') emit('');
+		if (level === 'country') countryId = id;
+		else if (level === 'state') stateId = id;
+		else if (level === 'city') cityId = id;
+		else nameId = id;
+
+		if (stateId && !stateChoices().some((option) => option.value === stateId)) stateId = '';
+		if (cityId && !cityChoices().some((option) => option.value === cityId)) cityId = '';
+		if (nameId && !nameChoices().some((option) => option.value === nameId)) nameId = '';
+
+		if (level === 'name') {
+			emit(nameId);
 			return;
 		}
 		if (id.startsWith('text:')) {
 			if (commitText) emit(id);
+			else if (value && !nameChoices().some((option) => option.value === value)) emit('');
 			return;
 		}
-		emit(id);
+		if (id) emit(id);
+		else if (!nameId) emit('');
 	}
-
-	const others = $derived(
-		locations
-			.filter((item) => {
-				if (isGrouping(item)) return false;
-				if ((item.country || '').trim()) return false;
-				return !locations.some((entry) => entry.geoLevel === 'country' && ancestorIds(item._id).includes(entry._id));
-			})
-			.sort((a, b) => label(a).localeCompare(label(b)))
-	);
 
 	const selectClass =
 		'w-full rounded-md border border-surface-300-700 bg-(--color-surface-50-950) px-3 py-2 text-sm text-(--color-surface-900-100) focus:outline-none focus:ring-2 focus:ring-(--color-primary-500) disabled:opacity-50';
@@ -323,7 +304,6 @@
 					id="{idPrefix}-{level}"
 					class={selectClass}
 					value={selectedId(level)}
-					disabled={level !== 'country' && !countryId}
 					onchange={(event) => choose(level, (event.currentTarget as HTMLSelectElement).value)}
 				>
 					<option value="">{$t('admin.locationCascadeChoose')}</option>
@@ -335,21 +315,3 @@
 		{/if}
 	{/each}
 </div>
-{#if includeOther && others.length > 0}
-	<div class="mt-3">
-		<label class="mb-1 block text-sm font-medium text-(--color-surface-800-200)" for="{idPrefix}-other">
-			{$t('admin.locationHierarchyOther')}
-		</label>
-		<select
-			id="{idPrefix}-other"
-			class={selectClass}
-			value={others.some((item) => item._id === value) ? value : ''}
-			onchange={(event) => emit((event.currentTarget as HTMLSelectElement).value)}
-		>
-			<option value="">{$t('admin.locationCascadeChoose')}</option>
-			{#each others as loc (loc._id)}
-				<option value={loc._id}>{label(loc)}</option>
-			{/each}
-		</select>
-	</div>
-{/if}

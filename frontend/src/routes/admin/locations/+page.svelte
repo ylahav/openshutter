@@ -392,6 +392,93 @@
 		};
 	}
 
+	function looseCountryGroups(items: Location[]): Array<{ key: string; country: string; locations: Location[] }> {
+		const map = new Map<string, { key: string; country: string; locations: Location[] }>();
+		for (const item of items) {
+			const country = (item.country || '').trim();
+			const key = country.toLowerCase() || '_';
+			const group = map.get(key) ?? { key, country, locations: [] };
+			group.locations.push(item);
+			map.set(key, group);
+		}
+		return [...map.values()].sort((a, b) => a.country.localeCompare(b.country));
+	}
+
+	function distinctTexts(values: Array<string | null | undefined>): string[] {
+		const seen = new Set<string>();
+		const out: string[] = [];
+		for (const raw of values) {
+			const text = (raw || '').trim();
+			const key = text.toLowerCase();
+			if (!text || seen.has(key)) continue;
+			seen.add(key);
+			out.push(text);
+		}
+		return out.sort((a, b) => a.localeCompare(b));
+	}
+
+	function sameText(left: string | null | undefined, right: string) {
+		return (left || '').trim().toLowerCase() === right.trim().toLowerCase();
+	}
+
+	function matchesCountryText(item: Location, country: string) {
+		if (!country.trim()) return true;
+		if (sameText(item.country, country)) return true;
+		if (item.geoLevel === 'country' && sameText(getLocationName(item), country)) return true;
+		const parent = item.parentId ? $loaderItems.find((entry) => entry._id === item.parentId) : undefined;
+		return parent?.geoLevel === 'country' && sameText(getLocationName(parent), country);
+	}
+
+	const countrySuggestions = $derived.by(() =>
+		distinctTexts([
+			...$loaderItems.map((item) => item.country),
+			...$loaderItems.filter((item) => item.geoLevel === 'country').map((item) => getLocationName(item))
+		])
+	);
+
+	const stateSuggestions = $derived.by(() => {
+		const country = formData.country.trim();
+		return distinctTexts(
+			$loaderItems
+				.filter((item) => matchesCountryText(item, country))
+				.flatMap((item) => (item.geoLevel === 'state' ? [item.state, getLocationName(item)] : [item.state]))
+		);
+	});
+
+	const citySuggestions = $derived.by(() => {
+		const country = formData.country.trim();
+		const state = formData.state.trim();
+		return distinctTexts(
+			$loaderItems
+				.filter((item) => {
+					if (!matchesCountryText(item, country)) return false;
+					if (!state) return true;
+					return sameText(item.state, state) || (item.geoLevel === 'state' && sameText(getLocationName(item), state));
+				})
+				.flatMap((item) => (item.geoLevel === 'city' ? [item.city, getLocationName(item)] : [item.city]))
+		);
+	});
+
+	function knownText(field: 'state' | 'city', text: string) {
+		const key = text.trim().toLowerCase();
+		return $loaderItems.some(
+			(item) =>
+				(item[field] || '').trim().toLowerCase() === key ||
+				(item.geoLevel === field && getLocationName(item).toLowerCase() === key)
+		);
+	}
+
+	function applyPlaceFilters() {
+		const state = formData.state.trim();
+		if (state && knownText('state', state) && !stateSuggestions.some((value) => sameText(value, state))) {
+			formData.state = '';
+		}
+		const city = formData.city.trim();
+		if (city && knownText('city', city) && !citySuggestions.some((value) => sameText(value, city))) {
+			formData.city = '';
+		}
+	}
+
 	const parentPickerLocations = $derived.by(() => {
 		const level = formData.geoLevel;
 		if (!isGeoLevel(level) || allowedParentLevels(level) === null) return [];
@@ -971,13 +1058,12 @@
 					</div>
 				{/if}
 				{#if grouped.loose.length > 0}
-					{#if grouped.roots.length > 0}
-						<h2 class="mb-3 text-sm font-semibold text-(--color-surface-800-200)">
-							{$t('admin.locationHierarchyOther')}
-						</h2>
+					{#each looseCountryGroups(grouped.loose) as group (group.key)}
+					{#if group.country}
+						<h2 class="mb-3 text-sm font-semibold text-(--color-surface-800-200)">{group.country}</h2>
 					{/if}
-				<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-					{#each grouped.loose as location}
+				<div class="mb-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+					{#each group.locations as location (location._id)}
 						{@const kind = effectiveLocationKind(location)}
 						{@const areaLine = formatCityCountryLine(location)}
 						{@const areaOsmUrl = kind === 'area' ? areaQueryStaticMapUrl(location) : null}
@@ -1155,6 +1241,7 @@
 						</div>
 					{/each}
 				</div>
+					{/each}
 				{/if}
 			{/if}
 		</div>
@@ -1190,7 +1277,6 @@
 				locations={parentPickerLocations}
 				value={parentPickerId}
 				deepest={parentDepth(formData.geoLevel)}
-				includeOther={false}
 				useFields={true}
 				commitText={true}
 				onSelect={chooseParent}
@@ -1355,6 +1441,7 @@
 							type="text"
 							id="city-create"
 							bind:value={formData.city}
+							list="location-city-options"
 							placeholder={$t('admin.locationCityPlaceholder')}
 							class="w-full px-3 py-2 border border-surface-300-700 rounded-md shadow-sm focus:ring-2 focus:ring-(--color-primary-500) focus:border-(--color-primary-500)"
 						/>
@@ -1370,6 +1457,8 @@
 							type="text"
 							id="state-create"
 							bind:value={formData.state}
+							list="location-state-options"
+							onchange={applyPlaceFilters}
 							placeholder={$t('admin.locationStatePlaceholder')}
 							class="w-full px-3 py-2 border border-surface-300-700 rounded-md shadow-sm focus:ring-2 focus:ring-(--color-primary-500) focus:border-(--color-primary-500)"
 						/>
@@ -1383,6 +1472,8 @@
 							type="text"
 							id="country-create"
 							bind:value={formData.country}
+							list="location-country-options"
+							onchange={applyPlaceFilters}
 							placeholder={$t('admin.locationCountryPlaceholder')}
 							class="w-full px-3 py-2 border border-surface-300-700 rounded-md shadow-sm focus:ring-2 focus:ring-(--color-primary-500) focus:border-(--color-primary-500)"
 						/>
@@ -1471,6 +1562,7 @@
 							type="text"
 							id="city-area-create"
 							bind:value={formData.city}
+							list="location-city-options"
 							placeholder={$t('admin.locationCityPlaceholder')}
 							class="w-full px-3 py-2 border border-surface-300-700 rounded-md shadow-sm focus:ring-2 focus:ring-(--color-primary-500) focus:border-(--color-primary-500)"
 						/>
@@ -1483,6 +1575,8 @@
 							type="text"
 							id="country-area-create"
 							bind:value={formData.country}
+							list="location-country-options"
+							onchange={applyPlaceFilters}
 							placeholder={$t('admin.locationCountryPlaceholder')}
 							class="w-full px-3 py-2 border border-surface-300-700 rounded-md shadow-sm focus:ring-2 focus:ring-(--color-primary-500) focus:border-(--color-primary-500)"
 						/>
@@ -1641,6 +1735,7 @@
 							type="text"
 							id="city-edit"
 							bind:value={formData.city}
+							list="location-city-options"
 							placeholder={$t('admin.locationCityPlaceholder')}
 							class="w-full px-3 py-2 border border-surface-300-700 rounded-md shadow-sm focus:ring-2 focus:ring-(--color-primary-500) focus:border-(--color-primary-500)"
 						/>
@@ -1656,6 +1751,8 @@
 							type="text"
 							id="state-edit"
 							bind:value={formData.state}
+							list="location-state-options"
+							onchange={applyPlaceFilters}
 							placeholder={$t('admin.locationStatePlaceholder')}
 							class="w-full px-3 py-2 border border-surface-300-700 rounded-md shadow-sm focus:ring-2 focus:ring-(--color-primary-500) focus:border-(--color-primary-500)"
 						/>
@@ -1669,6 +1766,8 @@
 							type="text"
 							id="country-edit"
 							bind:value={formData.country}
+							list="location-country-options"
+							onchange={applyPlaceFilters}
 							placeholder={$t('admin.locationCountryPlaceholder')}
 							class="w-full px-3 py-2 border border-surface-300-700 rounded-md shadow-sm focus:ring-2 focus:ring-(--color-primary-500) focus:border-(--color-primary-500)"
 						/>
@@ -1757,6 +1856,7 @@
 							type="text"
 							id="city-area-edit"
 							bind:value={formData.city}
+							list="location-city-options"
 							placeholder={$t('admin.locationCityPlaceholder')}
 							class="w-full px-3 py-2 border border-surface-300-700 rounded-md shadow-sm focus:ring-2 focus:ring-(--color-primary-500) focus:border-(--color-primary-500)"
 						/>
@@ -1769,6 +1869,8 @@
 							type="text"
 							id="country-area-edit"
 							bind:value={formData.country}
+							list="location-country-options"
+							onchange={applyPlaceFilters}
 							placeholder={$t('admin.locationCountryPlaceholder')}
 							class="w-full px-3 py-2 border border-surface-300-700 rounded-md shadow-sm focus:ring-2 focus:ring-(--color-primary-500) focus:border-(--color-primary-500)"
 						/>
@@ -1921,3 +2023,19 @@
 		</div>
 	</div>
 {/if}
+
+<datalist id="location-country-options">
+	{#each countrySuggestions as option (option)}
+		<option value={option}></option>
+	{/each}
+</datalist>
+<datalist id="location-state-options">
+	{#each stateSuggestions as option (option)}
+		<option value={option}></option>
+	{/each}
+</datalist>
+<datalist id="location-city-options">
+	{#each citySuggestions as option (option)}
+		<option value={option}></option>
+	{/each}
+</datalist>

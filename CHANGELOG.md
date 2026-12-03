@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+## [1.7.3] - 2026-12-03
+
+### Fixed
+- **Description editor.** Typing or using the toolbar left the cursor where it was. It no longer jumps to the end.
+
+### Changed
+- **Location picking.** Country, state, city, and name are the only steps. Choosing a country narrows the lists under it. Places that only have a country are grouped under that country and can be picked by name. The separate “Not in the hierarchy” list is gone.
+
 ## [1.7.2] - 2026-12-03
 
 ### Changed

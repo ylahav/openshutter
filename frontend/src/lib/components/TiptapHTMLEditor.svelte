@@ -76,15 +76,13 @@ import { TextStyle } from '@tiptap/extension-text-style';
 					})
 				],
 				content: value || '',
-				onUpdate: ({ editor }) => {
-					if (!isInternalUpdate) {
-						const rawHtml = editor.getHTML();
-						const normalizedHtml = normalizeTrailingSpace(editor, rawHtml);
-						if (normalizedHtml !== lastEmittedValue) {
-							lastEmittedValue = normalizedHtml;
-							onChange(normalizedHtml);
-						}
-					}
+				onUpdate: ({ editor: currentEditor }) => {
+					if (isInternalUpdate) return;
+					const normalizedHtml = normalizeTrailingSpace(currentEditor, currentEditor.getHTML());
+					if (normalizedHtml === lastEmittedValue) return;
+					lastEmittedValue = normalizedHtml;
+					lastExternalValue = normalizedHtml;
+					onChange(normalizedHtml);
 				},
 				editorProps: {
 					attributes: {
@@ -111,16 +109,17 @@ import { TextStyle } from '@tiptap/extension-text-style';
 		editor?.destroy();
 	});
 
-	// Update editor content when value prop changes externally
-	$: if (editor && value !== undefined && !isInternalUpdate && value !== lastExternalValue) {
+	// Only replace the document when the value comes from outside this editor.
+	// Writing the same HTML back after a toolbar click or keystroke would move the cursor to the end.
+	$: if (editor && value !== undefined && !isInternalUpdate) {
 		const nextValue = value || '';
-		isInternalUpdate = true;
-		editor.commands.setContent(nextValue, { emitUpdate: false });
-		setTimeout(() => {
+		if (nextValue !== lastExternalValue && nextValue !== editor.getHTML()) {
+			isInternalUpdate = true;
+			lastExternalValue = nextValue;
+			lastEmittedValue = nextValue;
+			editor.commands.setContent(nextValue, { emitUpdate: false });
 			isInternalUpdate = false;
-		}, 10);
-		lastExternalValue = value;
-		lastEmittedValue = nextValue;
+		}
 	}
 	
 	// Keep fallback editor in sync with value

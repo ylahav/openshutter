@@ -14,7 +14,7 @@ Groups start **empty**. Photos are assigned from the album grid, the same way as
 
 On a group’s heading, **Select all** checks every photo in that group. The bulk bar (Set location, tags, Find place, and the rest) then applies to that selection. **Select all** again clears just those photos. Ungrouped photos have the same control.
 
-The location is the group’s own place. It does not change the location stored on each photo. The path follows the location hierarchy: country, then state, then city, then a name. Locations without a level stay out of that tree until you set one under **Admin → Locations**.
+The location is the group’s own place. It does not change the location stored on each photo. The picker steps through country, then state, then city, then a name. Choosing a country narrows the lists under it. A place that only has a country still appears under that country and in the name list.
 
 A photo can belong to at most one group. Adding it to a group removes it from any other. Hover a grouped tile and choose **Remove from group** to send it back to Ungrouped.
 
