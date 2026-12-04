@@ -48,6 +48,26 @@ export class GoogleDriveService implements IStorageService {
   }
 
   /**
+   * Drive calls for a service account must set supportsAllDrives, or a folder
+   * inside a shared drive comes back as "File not found".
+   */
+  private driveFiles() {
+    const files = this.drive.files
+    const itemFlags = this.isServiceAccount() ? { supportsAllDrives: true } : {}
+    const listFlags = this.isServiceAccount()
+      ? { supportsAllDrives: true, includeItemsFromAllDrives: true }
+      : {}
+    return {
+      get: (params: Record<string, unknown>, options?: Record<string, unknown>) =>
+        files.get({ ...params, ...itemFlags }, options),
+      list: (params: Record<string, unknown>) => files.list({ ...params, ...listFlags }),
+      create: (params: Record<string, unknown>) => files.create({ ...params, ...itemFlags }),
+      update: (params: Record<string, unknown>) => files.update({ ...params, ...itemFlags }),
+      delete: (params: Record<string, unknown>) => files.delete({ ...params, ...itemFlags }),
+    }
+  }
+
+  /**
    * Get the root folder ID based on storage type
    * - Service Account: folderId (required; folder must be shared with service account email)
    * - AppData: Hidden folder accessible only with drive.appdata scope
@@ -266,7 +286,7 @@ export class GoogleDriveService implements IStorageService {
         
         // Create a detailed error that preserves the Google API error structure
         const detailedError: any = new Error(
-          `Authentication failed: The refresh token is invalid or expired. Please generate a new token in the admin storage settings.`
+          `Authentication failed: The refresh token is invalid or expired. Save a service account JSON key and folder ID in Admin → Storage → Google Drive.`
         )
         detailedError.code = 'invalid_grant'
         detailedError.details = {
@@ -281,11 +301,10 @@ export class GoogleDriveService implements IStorageService {
             status: error.response?.status
           },
           suggestions: [
-            'Go to Admin → Storage Settings → Google Drive → Click "Generate New Token"',
-            'Complete the OAuth authorization flow',
-            'The new refresh token will be automatically saved',
-            'Verify your Client ID and Client Secret match your Google Cloud Console OAuth app',
-            'Check if access was revoked at https://myaccount.google.com/permissions'
+            'Go to Admin → Storage → Google Drive',
+            'Paste a service account JSON key and the shared folder ID',
+            'Save, then test the connection',
+            'The saved OAuth token is left in place until that JSON key is saved'
           ]
         }
         detailedError.originalError = error
@@ -293,7 +312,7 @@ export class GoogleDriveService implements IStorageService {
         // Only log the error once per throttle period to reduce noise
         const timeSinceLastLog = Date.now() - this.lastInvalidGrantError
         if (timeSinceLastLog === 0 || timeSinceLastLog >= this.INVALID_GRANT_THROTTLE) {
-          this.logger.error('GoogleDriveService: Invalid refresh token detected. Please generate a new token in admin storage settings.')
+          this.logger.error('GoogleDriveService: Invalid refresh token detected. Save a service account JSON key in admin storage settings.')
         }
         
         throw detailedError
@@ -347,7 +366,7 @@ export class GoogleDriveService implements IStorageService {
         if (!this.config.folderId || this.config.folderId === 'appDataFolder') {
           throw new Error('Service account requires a folder ID. Create a folder in Drive and share it with the service account email (Editor).')
         }
-        await this.drive.files.get({
+        await this.driveFiles().get({
           fileId: this.config.folderId,
           fields: 'id,name'
         })
@@ -362,8 +381,7 @@ export class GoogleDriveService implements IStorageService {
         const token = this.config.refreshToken.trim()
         if (token.length < 50 || (!token.startsWith('1/') && !token.startsWith('4/'))) {
           throw new Error(
-            'Invalid refresh token format. Refresh tokens should be long strings starting with "1/" or "4/". ' +
-            'Please generate a new refresh token using the "Generate New Token" button.'
+            'Invalid refresh token format. Save a service account JSON key and folder ID in Admin → Storage → Google Drive.'
           )
         }
       }
@@ -373,7 +391,7 @@ export class GoogleDriveService implements IStorageService {
         // For visible storage, test by getting root folder info
         // This validates drive.file or drive scope
         try {
-          await this.drive.files.get({
+          await this.driveFiles().get({
             fileId: 'root',
             fields: 'id,name'
           })
@@ -384,7 +402,7 @@ export class GoogleDriveService implements IStorageService {
             fields: 'files(id)',
             pageSize: 1
           }
-          await this.drive.files.list(listParams)
+          await this.driveFiles().list(listParams)
         }
       } else {
         // For AppData storage, test by listing AppData folder
@@ -395,7 +413,7 @@ export class GoogleDriveService implements IStorageService {
           fields: 'files(id)',
           pageSize: 1
         }
-        await this.drive.files.list(listParams)
+        await this.driveFiles().list(listParams)
       }
       return true
     } catch (error: any) {
@@ -443,15 +461,14 @@ export class GoogleDriveService implements IStorageService {
         }
         // Extract invalid_grant from error field
         if (apiError.error === 'invalid_grant' || apiError.error === 'invalid_token' || errorMessage.includes('invalid_grant')) {
-          errorMessage = `Authentication failed: ${apiError.error_description || apiError.error || errorMessage}. Please re-authorize the application.`
+          errorMessage = `Authentication failed: ${apiError.error_description || apiError.error || errorMessage}. Save a service account JSON key and folder ID in Admin → Storage → Google Drive.`
           errorDetails.authError = true
         }
         // OAuth client was deleted or is invalid in Google Cloud Console
         if (apiError.error === 'deleted_client' || apiError.error === 'invalid_client' || errorMessage.includes('deleted_client') || errorMessage.includes('invalid_client')) {
           errorMessage =
-            'The OAuth client (Client ID / Secret) was deleted or is invalid in Google Cloud Console. ' +
-            'Create a new OAuth 2.0 Client ID (Web application) under APIs & Services → Credentials, add your Authorized redirect URI, ' +
-            'then update the Client ID and Client Secret in Admin → Storage → Google Drive and use "Generate New Token".'
+            'The saved OAuth client is no longer valid. ' +
+            'Open Admin → Storage → Google Drive and save a service account JSON key and folder ID.'
           errorDetails.authError = true
         }
       } else if (error?.code) {
@@ -459,7 +476,7 @@ export class GoogleDriveService implements IStorageService {
         errorDetails.code = error.code
         // Check if code indicates invalid_grant
         if (error.code === 'invalid_grant' || error.code === 'invalid_token') {
-          errorMessage = `Authentication failed: The refresh token is invalid or has expired. Please re-authorize the application.`
+          errorMessage = `Authentication failed: The refresh token is invalid or has expired. Save a service account JSON key and folder ID in Admin → Storage → Google Drive.`
           errorDetails.authError = true
         }
       }
@@ -468,9 +485,8 @@ export class GoogleDriveService implements IStorageService {
       if (errorMessage.includes('deleted_client') || errorMessage.includes('invalid_client')) {
         if (!errorDetails.authError) {
           errorMessage =
-            'The OAuth client (Client ID / Secret) was deleted or is invalid in Google Cloud Console. ' +
-            'Create a new OAuth 2.0 Client ID (Web application) under APIs & Services → Credentials, add your Authorized redirect URI, ' +
-            'then update the Client ID and Client Secret in Admin → Storage → Google Drive and use "Generate New Token".'
+            'The saved OAuth client is no longer valid. ' +
+            'Open Admin → Storage → Google Drive and save a service account JSON key and folder ID.'
           errorDetails.authError = true
         }
       }
@@ -479,10 +495,9 @@ export class GoogleDriveService implements IStorageService {
         if (!errorDetails.authError) {
           // Avoid double-wrapping if already prefixed with "Authentication failed"
           if (!errorMessage.startsWith('Authentication failed:')) {
-            errorMessage = `Authentication failed: ${errorMessage}. Please re-authorize the application.`
-          } else if (!errorMessage.includes('re-authorize')) {
-            // Already wrapped, just ensure it mentions re-authorization
-            errorMessage = `${errorMessage} Please re-authorize the application.`
+            errorMessage = `Authentication failed: ${errorMessage}. Save a service account JSON key and folder ID in Admin → Storage → Google Drive.`
+          } else if (!errorMessage.includes('service account JSON')) {
+            errorMessage = `${errorMessage} Save a service account JSON key and folder ID in Admin → Storage → Google Drive.`
           }
           errorDetails.authError = true
         }
@@ -537,7 +552,7 @@ export class GoogleDriveService implements IStorageService {
         listParams.spaces = 'appDataFolder'
       }
       
-      const existingResponse = await this.drive.files.list(listParams)
+      const existingResponse = await this.driveFiles().list(listParams)
 
       if (existingResponse.data.files && existingResponse.data.files.length > 0) {
         // Folder already exists, return existing folder info
@@ -559,7 +574,7 @@ export class GoogleDriveService implements IStorageService {
         parents: [parentFolderId]
       }
 
-      const response = await this.drive.files.create({
+      const response = await this.driveFiles().create({
         requestBody: folderMetadata,
         fields: 'id,name,webViewLink'
       })
@@ -618,7 +633,7 @@ export class GoogleDriveService implements IStorageService {
           listParams.pageToken = pageToken
         }
 
-        const listResponse = await this.drive.files.list(listParams)
+        const listResponse = await this.driveFiles().list(listParams)
         
         if (listResponse.data.files && listResponse.data.files.length > 0) {
           for (const file of listResponse.data.files) {
@@ -635,7 +650,7 @@ export class GoogleDriveService implements IStorageService {
       // Delete all files and sub-folders
       for (const fileId of filesToDelete) {
         try {
-          await this.drive.files.delete({ fileId })
+          await this.driveFiles().delete({ fileId })
         } catch (deleteError) {
           this.logger.warn(`GoogleDriveService: Failed to delete item ${fileId} in folder ${folderPath}:`, deleteError)
           // Continue deleting other items even if one fails
@@ -643,7 +658,7 @@ export class GoogleDriveService implements IStorageService {
       }
 
       // Now delete the folder itself
-      await this.drive.files.delete({ fileId: folderId })
+      await this.driveFiles().delete({ fileId: folderId })
       this.logger.debug(`GoogleDriveService: Successfully deleted folder ${folderPath}`)
     } catch (error) {
       this.logger.error(`GoogleDriveService: Failed to delete folder ${folderPath}:`, error)
@@ -668,7 +683,7 @@ export class GoogleDriveService implements IStorageService {
         throw new Error('Folder not found')
       }
 
-      const response = await this.drive.files.get({
+      const response = await this.driveFiles().get({
         fileId: folderId,
         fields: 'id,name,createdTime,modifiedTime,size'
       })
@@ -685,7 +700,7 @@ export class GoogleDriveService implements IStorageService {
         listParams.spaces = 'appDataFolder'
       }
       
-      const filesResponse = await this.drive.files.list(listParams)
+      const filesResponse = await this.driveFiles().list(listParams)
 
       return {
         provider: this.providerId,
@@ -727,7 +742,7 @@ export class GoogleDriveService implements IStorageService {
         listParams.spaces = 'appDataFolder'
       }
       
-      const response = await this.drive.files.list(listParams)
+      const response = await this.driveFiles().list(listParams)
 
       return response.data.files?.map((file: any) => ({
         provider: this.providerId,
@@ -789,7 +804,7 @@ export class GoogleDriveService implements IStorageService {
           listParams.spaces = 'appDataFolder'
         }
         
-        const response = await this.drive.files.list(listParams)
+        const response = await this.driveFiles().list(listParams)
 
         if (response.data.files && response.data.files.length > 0) {
           // If multiple folders with same name exist, use the first one
@@ -865,7 +880,7 @@ export class GoogleDriveService implements IStorageService {
                   checkListParams.spaces = 'appDataFolder'
                 }
                 
-                const checkResponse = await this.drive.files.list(checkListParams)
+                const checkResponse = await this.driveFiles().list(checkListParams)
                 
                 if (checkResponse.data.files && checkResponse.data.files.length > 0) {
                   currentParentId = checkResponse.data.files[0].id
@@ -883,7 +898,7 @@ export class GoogleDriveService implements IStorageService {
                       mimeType: 'application/vnd.google-apps.folder',
                       parents: [currentParentId]
                     }
-                    const createResponse = await this.drive.files.create({
+                    const createResponse = await this.driveFiles().create({
                       requestBody: folderMetadata,
                       fields: 'id,name'
                     })
@@ -919,7 +934,7 @@ export class GoogleDriveService implements IStorageService {
                     
                     // On final retry, try one more check in case folder was created
                     if (retries >= maxRetries - 1) {
-                      const finalCheck = await this.drive.files.list(checkListParams)
+                      const finalCheck = await this.driveFiles().list(checkListParams)
                       if (finalCheck.data.files && finalCheck.data.files.length > 0) {
                         currentParentId = finalCheck.data.files[0].id
                         this.logger.debug(`GoogleDriveService: Found folder "${folderName}" on final check with ID: ${currentParentId}`)
@@ -998,7 +1013,7 @@ export class GoogleDriveService implements IStorageService {
         body: stream
       }
 
-      const response = await this.drive.files.create({
+      const response = await this.driveFiles().create({
         requestBody: fileMetadata,
         media: media,
         fields: 'id,name,size,webViewLink,webContentLink,createdTime,modifiedTime'
@@ -1074,7 +1089,7 @@ export class GoogleDriveService implements IStorageService {
       // For Google Drive, we need to get the file ID first
       const fileId = await this.getFileIdByPath(filePath)
       if (fileId) {
-        await this.drive.files.delete({ fileId })
+        await this.driveFiles().delete({ fileId })
       }
     } catch (error) {
       throw new StorageOperationError(
@@ -1098,7 +1113,7 @@ export class GoogleDriveService implements IStorageService {
         throw new Error('File not found')
       }
 
-      const response = await this.drive.files.get({
+      const response = await this.driveFiles().get({
         fileId: fileId,
         fields: 'id,name,size,mimeType,webViewLink,webContentLink,createdTime,modifiedTime,parents'
       })
@@ -1146,7 +1161,7 @@ export class GoogleDriveService implements IStorageService {
         listParams.spaces = 'appDataFolder'
       }
       
-      const response = await this.drive.files.list(listParams)
+      const response = await this.driveFiles().list(listParams)
 
       return response.data.files?.map((file: any) => ({
         provider: this.providerId,
@@ -1208,7 +1223,7 @@ export class GoogleDriveService implements IStorageService {
         listParams.spaces = 'appDataFolder'
       }
       
-      const response = await this.drive.files.list(listParams)
+      const response = await this.driveFiles().list(listParams)
       
       if (response.data.files && response.data.files.length > 0) {
         this.logger.debug(`GoogleDriveService: Found file "${response.data.files[0].name}" with ID: ${response.data.files[0].id}`)
@@ -1236,7 +1251,7 @@ export class GoogleDriveService implements IStorageService {
         throw new Error('File not found')
       }
 
-      await this.drive.files.update({
+      await this.driveFiles().update({
         fileId: fileId,
         requestBody: metadata
       })
@@ -1282,7 +1297,7 @@ export class GoogleDriveService implements IStorageService {
       return folderId
     }
     try {
-      const res = await this.drive.files.get({
+      const res = await this.driveFiles().get({
         fileId: folderId,
         fields: 'id',
       })
@@ -1408,7 +1423,7 @@ export class GoogleDriveService implements IStorageService {
             });
           }
 
-          const listResponse = await this.drive.files.list(listParams);
+          const listResponse = await this.driveFiles().list(listParams);
 
           if (verboseLog) {
             this.logger.debug(`GoogleDriveService: List response`, {
@@ -1603,7 +1618,7 @@ export class GoogleDriveService implements IStorageService {
 
       // Use alt: 'media' to download file content
       // The googleapis library returns a stream when alt: 'media' is used
-      const response = await this.drive.files.get(
+      const response = await this.driveFiles().get(
         {
           fileId: fileId,
           alt: 'media'

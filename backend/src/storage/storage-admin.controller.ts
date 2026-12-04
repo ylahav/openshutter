@@ -339,6 +339,23 @@ export class StorageAdminController {
           final: structuredUpdates.config.storageType,
           redirectUri: structuredUpdates.config.redirectUri ? '(set)' : '(missing)',
         })}`);
+
+        const touchesDriveCredentials =
+          'authMethod' in cleanedConfigUpdates ||
+          'serviceAccountJson' in cleanedConfigUpdates ||
+          'folderId' in cleanedConfigUpdates;
+        const savedMethod = String(structuredUpdates.config.authMethod || '');
+        if (touchesDriveCredentials && savedMethod === 'service_account') {
+          const hasJson = String(structuredUpdates.config.serviceAccountJson ?? '').trim().length > 0;
+          const hasCreds = !!(structuredUpdates.config.client_email && structuredUpdates.config.private_key);
+          const folderId = String(structuredUpdates.config.folderId ?? '').trim();
+          if (!hasJson && !hasCreds) {
+            throw new BadRequestException('Service account JSON is required. An empty key is not saved.');
+          }
+          if (!folderId || folderId === 'appDataFolder') {
+            throw new BadRequestException('Service account requires a folder ID (share a Drive folder with the service account email).');
+          }
+        }
       }
       
       // Ensure isEnabled is NOT in the config object (it should only be at root level)
@@ -743,72 +760,20 @@ export class StorageAdminController {
     }
     if (providerId !== 'google-drive') return '';
     if (msg.includes('invalid_grant') || msg.includes('refresh token is missing') || msg.includes('refresh token is invalid')) {
-      return 'Google OAuth token expired or revoked. Open Admin → Storage → Google Drive and use "Generate New Token".';
+      return 'Google OAuth token expired or revoked. Open Admin → Storage → Google Drive and save a service account JSON key and folder ID.';
     }
     if (msg.includes('deleted_client') || msg.includes('invalid_client')) {
-      return 'OAuth Client ID/Secret is invalid in Google Cloud Console. Update credentials and re-authorize.';
+      return 'The saved OAuth client is no longer valid. Open Admin → Storage → Google Drive and save a service account JSON key and folder ID.';
     }
     if (msg.includes('authentication tokens are missing')) {
-      return 'Complete Google Drive setup: enter Client ID/Secret and authorize with "Generate New Token".';
+      return 'Google Drive needs a service account JSON key and folder ID. Open Admin → Storage → Google Drive and save them.';
     }
     if (msg.includes('403') || msg.includes('permission') || msg.includes('insufficient')) {
-      return 'Permission denied. For Visible storage, authorize with full Drive access; for Service Account, share the folder with the service account email (Editor).';
+      return 'Permission denied. Share the Drive folder with the service account email (Editor).';
     }
     if (msg.includes('service account') && msg.includes('folder')) {
       return 'Service accounts require a Folder ID; share that folder with the service account email.';
     }
     return '';
-  }
-
-  /**
-   * Path: GET /api/admin/storage/google-drive/auth-url
-   */
-  @Get('google-drive/auth-url')
-  async getGoogleAuthUrl(
-    @Query('clientId') clientId: string,
-    @Query('redirectUri') redirectUri: string,
-    @Query('storageType') storageType?: string
-  ) {
-    try {
-      if (!clientId || !redirectUri) {
-        throw new BadRequestException('clientId and redirectUri are required');
-      }
-
-      // Determine scope based on storage type
-      // Default to 'appdata' for backward compatibility
-      const storageTypeValue = storageType || 'appdata'
-      // Visible: full Drive scope so uploads work in normal My Drive folders and mixed
-      // SA/OAuth trees. Narrow drive.file often returns 403 for parents not "opened" by the app.
-      const scope = storageTypeValue === 'visible'
-        ? 'https://www.googleapis.com/auth/drive'
-        : 'https://www.googleapis.com/auth/drive.appdata'  // For hidden AppData
-
-      // Generate OAuth URL
-      const { google } = require('googleapis')
-      const oauth2Client = new google.auth.OAuth2(
-        clientId,
-        '', // Client secret not needed for URL generation
-        redirectUri
-      )
-
-      const authUrl = oauth2Client.generateAuthUrl({
-        access_type: 'offline',
-        prompt: 'consent', // Force consent to get refresh token
-        scope: [scope],
-        redirect_uri: redirectUri
-      })
-
-      return {
-        success: true,
-        authUrl,
-        scope,
-        storageType: storageTypeValue
-      }
-    } catch (error) {
-      this.logger.error(`Error generating Google OAuth URL: ${error instanceof Error ? error.message : String(error)}`)
-      throw new BadRequestException(
-        `Failed to generate OAuth URL: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      )
-    }
   }
 }

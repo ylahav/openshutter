@@ -353,7 +353,7 @@ export class StorageManager implements IStorageManager {
           refreshToken: config.refreshToken,
           redirectUri: config.redirectUri,
           folderId: config.folderId,
-          authMethod: config.authMethod || 'oauth',
+          authMethod: config.authMethod || (config.refreshToken ? 'oauth' : 'service_account'),
           serviceAccountJson: config.serviceAccountJson,
           client_email: config.client_email,
           private_key: config.private_key,

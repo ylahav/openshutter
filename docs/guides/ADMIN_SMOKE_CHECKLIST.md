@@ -7,7 +7,7 @@ See also: **[`ADMIN_UI_ROADMAP.md`](../archive/development/ADMIN_UI_ROADMAP.md)*
 ## 1. Shell and navigation
 
 - [ ] Open **`/admin`** — top bar, sidebar, and light/dark toggle render; no visitor pack header/footer.
-- [ ] Sidebar footer shows **Version 1.7.4** (from `package.json`); collapsed sidebar shows `1.7.4`.
+- [ ] Sidebar footer shows **Version 1.7.5** (from `package.json`); collapsed sidebar shows `1.7.5`.
 - [ ] Click each **sidebar** item — route loads without console errors; active state updates.
 - [ ] Trigger a **toast** (e.g. Site config → save, or Templates → create flow) — toast appears and dismisses.
 
@@ -30,7 +30,7 @@ See also: **[`ADMIN_UI_ROADMAP.md`](../archive/development/ADMIN_UI_ROADMAP.md)*
 - [ ] **Audit logs** — filters apply; empty or table renders.
 - [ ] **Contact submissions** — list or empty state; search submit does not break.
 - [ ] **UI docs** (`/admin/docs/ui`) — nav switches doc; markdown renders.
-- [ ] **Google Drive setup** — only if testing OAuth: callback URL shows success or failure card (popup or full window).
+- [ ] **Storage → Google Drive** — JSON key and folder ID fields are present. Test connection reports success, or the real Google error, with no OAuth popup.
 
 ## 5. Owner subset (`ownerCanAccess`)
 

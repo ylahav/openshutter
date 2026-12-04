@@ -1,3 +1,11 @@
+## [1.7.5] - 2026-12-04
+
+### Changed
+- **Google Drive connection.** Admin → Storage connects with a service account JSON key and a folder ID. There is no OAuth redirect, consent screen, or Renew Token button. A config that already has a refresh token keeps serving until a JSON key is saved. Drive calls include shared-drive folders, so a folder the service account can see is found during Test connection.
+
+### Removed
+- Google Drive OAuth popup, setup page, callback (`/api/auth/google/callback`), token exchange, and auth-url route.
+
 ## [1.7.4] - 2026-12-03
 
 ### Changed

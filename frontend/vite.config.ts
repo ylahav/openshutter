@@ -124,7 +124,6 @@ export default defineConfig({
 
 					if (
 						url.startsWith('/api/auth/login') ||
-						url.startsWith('/api/auth/google/') ||
 						pathOnly === '/api/admin/storage' ||
 						pathOnly.startsWith('/api/admin/storage/') ||
 						url.startsWith('/api/admin/storage-options') ||

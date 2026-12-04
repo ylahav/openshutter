@@ -109,7 +109,7 @@ When an owner does **not** use "Use main domain connection" (i.e. they have thei
 - **URL**: `/owner/storage` (owners use this; admins use `/admin/storage`).
 - **Visibility**: The card appears only when the admin has **not** set "Use main domain connection" for that owner (profile `storageConfig.useAdminConfig !== true`). If that flag is set, the card is hidden and the owner uses the main site’s storage.
 - **Redirect**: If an owner with "Use main domain connection" set visits `/admin/storage`, they are redirected to `/owner`. Owners with their own connection can use `/admin/storage` or `/owner/storage` (dashboard links to `/owner/storage`).
-- **Capabilities**: Configure Google Drive (folder, OAuth) and Wasabi (credentials, bucket, region) per profile; view "using main site storage" message when applicable.
+- **Capabilities**: Configure Google Drive (service account JSON key and folder ID) and Wasabi (credentials, bucket, region) per profile; view "using main site storage" message when applicable.
 
 #### API Endpoints (owner access enforced by backend)
 - `GET /api/admin/photos/:id` - Get photo (owner: only if album.createdBy === user.id)

@@ -147,7 +147,6 @@ describe('ownerCanAccessAdminPath', () => {
 			'/admin/profile',
 			'/admin/site-settings',
 			'/admin/storage',
-			'/admin/storage/google-drive-setup',
 			'/admin/tags',
 			'/admin/templates',
 			'/admin/templates/customize',

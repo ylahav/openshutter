@@ -71,7 +71,6 @@ Before starting the services, ensure these are configured correctly:
    - Set `FRONTEND_URL` to your frontend domain(s) for CORS
    - Example: `FRONTEND_URL=https://demo.openshutter.org,http://demo.openshutter.org`
    - Optional: Set `EMAIL_BASE_URL` for email links (login URLs in welcome emails)
-   - Optional: Set `GOOGLE_OAUTH_CALLBACK_BASE_URL` for Google Drive OAuth callback (if different from frontend URL)
    - This allows the backend to accept requests from your frontend
    - Without this, you'll get "Not allowed by CORS" errors
 
@@ -82,9 +81,9 @@ Before starting the services, ensure these are configured correctly:
    - This is critical for authentication to work
 
 3. **Google Drive on deployed servers** (if you use Google Drive storage):
-   - **Service account** works best with **Google Workspace** and a **Shared drive** (service accounts do not get personal My Drive **file** storage quota). See [`docs/guides/GOOGLE_DRIVE.md`](../guides/GOOGLE_DRIVE.md).
-   - **Personal Google / Google One:** use **OAuth (user)** with **visible** storage, not a service account, for reliable photo uploads.
-   - **OAuth:** Add your production callback URL in [Google Cloud Console](https://console.cloud.google.com/apis/credentials) (e.g. `https://yourdomain.com/api/auth/google/callback`). In storage config, set **Redirect URI** to that exact URL and re-authorize from the **deployed** site. After upgrades that change OAuth scopes, **renew the token** from Storage.
+   - Connect with a **service account JSON key** and a **folder ID** in **Admin → Storage → Google Drive**. There is no OAuth redirect.
+   - Service accounts do not get personal My Drive file storage quota. Use **Google Workspace** and a **Shared drive**, and share that folder with the service account email. See [`docs/guides/GOOGLE_DRIVE.md`](../guides/GOOGLE_DRIVE.md).
+   - A config that already has an OAuth refresh token keeps serving until you save a JSON key.
 
 ### Create Production Environment Files
 
@@ -170,8 +169,6 @@ PORT=5000
 FRONTEND_URL=https://demo.openshutter.org,http://demo.openshutter.org
 # Optional: Separate URL for email links (falls back to FRONTEND_URL if not set)
 EMAIL_BASE_URL=https://demo.openshutter.org
-# Optional: Separate URL for Google Drive OAuth callback (falls back to FRONTEND_URL if not set)
-GOOGLE_OAUTH_CALLBACK_BASE_URL=https://demo.openshutter.org
 # Or for localhost development:
 # FRONTEND_URL=http://localhost:4000
 ```

@@ -11,7 +11,7 @@ OpenShutter is a self-hosted photo gallery management system. The monorepo conta
 
 Database: MongoDB (default URI `mongodb://localhost:27017/openshutter`).
 
-**Version** is `package.json` (`1.7.4`) in the root, frontend, and backend packages — keep them in sync. The admin left sidebar footer shows it (`$lib/app-version` → `AdminSidebar`).
+**Version** is `package.json` (`1.7.5`) in the root, frontend, and backend packages — keep them in sync. The admin left sidebar footer shows it (`$lib/app-version` → `AdminSidebar`).
 
 ## Commands
 

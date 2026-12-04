@@ -2,7 +2,7 @@
 
 A comprehensive photo gallery management system with multi-storage support, advanced organization features, and beautiful presentations.
 
-**Version 1.7.4** — also shown at the bottom of the admin left sidebar. Release notes: [`CHANGELOG.md`](./CHANGELOG.md).
+**Version 1.7.5** — also shown at the bottom of the admin left sidebar. Release notes: [`CHANGELOG.md`](./CHANGELOG.md).
 
 🌐 **Live Demo**: [demo.openshutter.org](https://demo.openshutter.org)
 
@@ -122,8 +122,6 @@ A comprehensive photo gallery management system with multi-storage support, adva
    FRONTEND_URL=http://localhost:4000
    # Optional: Separate URL for email links (falls back to FRONTEND_URL)
    EMAIL_BASE_URL=http://localhost:4000
-   # Optional: Separate URL for Google Drive OAuth callback (falls back to FRONTEND_URL)
-   GOOGLE_OAUTH_CALLBACK_BASE_URL=http://localhost:4000
    ```
    
    **Frontend** (`frontend/.env.production` or `frontend/.env.development`):
@@ -306,18 +304,16 @@ For detailed deployment instructions, see [docs/guides/SERVER_DEPLOYMENT.md](doc
    - Navigate to APIs & Services > Library
    - Search for "Google Drive API" and enable it
 
-2. **Create OAuth 2.0 Credentials**
-   - Go to APIs & Services > Credentials
-   - Click "Create Credentials" > "OAuth 2.0 Client IDs"
-   - Set application type to "Web application"
-   - Add authorized redirect URIs:
-     - `http://localhost:4000/api/auth/callback/google` (development)
-     - `https://yourdomain.com/api/auth/callback/google` (production)
+2. **Create a service account key**
+   - IAM & Admin > Service Accounts > create a service account
+   - Keys > Add key > Create new key > JSON
+   - The file must include `client_email` and `private_key`
 
-3. **Configure in Admin Dashboard**
+3. **Share a folder and configure the admin dashboard**
+   - Share a Drive folder with the service account email as Editor
    - Login as admin and go to `/admin/storage`
-   - Enter your Google Drive credentials
-   - Test the connection
+   - Paste the JSON key and the folder ID, then test the connection
+   - A personal My Drive folder cannot hold uploads. Use a Workspace shared drive. See `docs/guides/GOOGLE_DRIVE.md`.
 
 #### AWS S3 Setup
 1. **Create S3 Bucket**

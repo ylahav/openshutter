@@ -57,10 +57,7 @@ Once you've completed the setup and logged in:
 2. **Configure Storage Providers** (Optional but Recommended)
    - Navigate to `/admin/storage` in the admin dashboard
    - Configure at least one storage provider (Google Drive, AWS S3, Backblaze, Wasabi, or Local Storage)
-   - For Google Drive:
-     - **On deployed servers**: Prefer **Service account** (Auth method → Service account; paste JSON key and set Folder ID after sharing the folder with the service account email).
-     - **OAuth**: Choose "Hidden (AppData Folder)" or "Visible in User's Drive"; enter OAuth credentials and generate a refresh token; set Redirect URI to your production callback when deployed.
-     - See [Storage Configuration Guide](./STORAGE.md) and [Google Drive](./GOOGLE_DRIVE.md).
+   - For Google Drive: paste a service account JSON key and a folder ID. Share that folder with the service account email. See [Storage Configuration Guide](./STORAGE.md) and [Google Drive](./GOOGLE_DRIVE.md).
 
 2. **Create Additional Admin Users**
    - Navigate to Admin Panel → Users

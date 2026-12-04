@@ -12,7 +12,7 @@ OpenShutter supports multiple storage providers for photo and album storage. Thi
 ### 2. Google Drive
 - **Type**: Cloud storage via Google Drive API
 - **Use Case**: Personal photo galleries, Google Workspace integration
-- **Configuration**: OAuth2 credentials required
+- **Configuration**: Service account JSON key and a folder ID
 
 ### 3. Amazon S3
 - **Type**: Cloud object storage
@@ -79,26 +79,15 @@ The owner dashboard shows **Storage management** when dedicated storage is enabl
 
 #### Google Drive
 
-**Auth method** (in storage config):
+Connect with a **service account JSON key** and a **folder ID**. Admin → Storage → Google Drive has those two fields. Save, then **Test connection**. There is no OAuth redirect and no refresh token.
 
-- **OAuth** (default): Uses Client ID, Client Secret, Refresh Token. Set **Redirect URI** to your production callback URL (e.g. `https://yourdomain.com/api/auth/google/callback`) when deployed, then re-authorize from the deployed site. **Visible** storage uses the **`https://www.googleapis.com/auth/drive`** scope so uploads work in normal My Drive folders (including galleries that were partially managed by a service account before). Add that scope on the OAuth consent screen if prompted. **Hidden (AppData)** still uses **`drive.appdata`** only.
-- **Service account** (good for servers that use **Google Workspace**): No redirect or refresh token. Paste **Service account JSON** (from Google Cloud Console → IAM → Service Accounts → Create key) or set **Client email** and **Private key**. **Folder ID** is required.
+1. Enable the Google Drive API in Google Cloud Console.
+2. Create a service account and download a JSON key (`client_email` and `private_key`).
+3. Share a Drive folder with that service account email as **Editor**, and paste the folder ID.
 
-**Service account and personal Google accounts:** Google does **not** give service accounts “My Drive” storage quota. Uploading **files** into a folder you shared from a **personal** (@gmail.com / Google One) Drive often fails with an API error about **storage quota** / “Service Accounts do not have storage quota”. Folder creation may still appear to work. **Fix:** use **OAuth (user)** for personal Drive, or use a **Google Workspace** account with a **Shared drive** (Team Drive), add the service account as **Content manager** (or higher) on that shared drive, and keep your gallery root **inside** that shared drive. See [`GOOGLE_DRIVE.md`](./GOOGLE_DRIVE.md).
+**Personal My Drive:** a service account cannot store uploaded files in a personal Drive folder, even one you shared. Google returns `storageQuotaExceeded`. Use a **Google Workspace shared drive**, add the service account as **Content manager**, and set **Folder ID** to a folder inside that shared drive. See [`GOOGLE_DRIVE.md`](./GOOGLE_DRIVE.md).
 
-**OAuth fields**: Client ID, Client Secret, Refresh Token, optional Redirect URI. **Storage Type**: `appdata` (hidden) or `visible`. **Folder ID**: optional for OAuth visible; required for Service account.
-
-Configure via admin dashboard at `/admin/storage`.
-
-**OAuth Setup Process**:
-1. Enter your Client ID and Client Secret from Google Cloud Console
-2. Select your preferred Storage Type (Hidden or Visible)
-3. Click "Renew Token" button (or "Generate New Token" if no token exists)
-4. Complete the OAuth authorization in the popup window
-5. The refresh token will be automatically saved
-6. Test the connection to verify everything works
-
-**Important**: When switching storage types **or** when the app’s requested scopes change (e.g. after an upgrade), generate a **new** refresh token. Scopes differ: **`drive.appdata`** (hidden) vs **`drive`** (visible).
+A config that already stores an OAuth refresh token keeps serving files until a JSON key is saved. The form shows a note and does not clear that token when the key field is empty.
 
 #### Google Drive folder tree (View Tree)
 
@@ -119,37 +108,11 @@ Configure via admin dashboard at `/admin/storage`.
 
 See also [`GOOGLE_DRIVE.md`](./GOOGLE_DRIVE.md) and nginx notes in [`SERVER_DEPLOYMENT.md`](./SERVER_DEPLOYMENT.md).
 
-### Automatic Token Renewal Detection
+### Saved OAuth token
 
-OpenShutter automatically detects when Google Drive tokens expire or become invalid:
+If photos fail because an older Google Drive refresh token is invalid, admins see a notification banner. **Open storage settings** goes to **Admin → Storage → Google Drive**, where you paste a service account JSON key and folder ID. There is no OAuth popup.
 
-**Automatic Detection**:
-- When photos fail to load due to invalid tokens, admins see a notification banner at the top of the page
-- The notification includes a "Renew Token Now" button that redirects to the storage settings page
-- Token validity is automatically checked when:
-  - Loading the storage settings page
-  - Switching to the Google Drive tab
-  - Testing the connection
-  - After saving configuration
-
-**Token Renewal Flow**:
-1. Admin views an album with Google Drive photos
-2. If token is invalid, a red notification banner appears: "Google Drive authentication token is invalid or expired"
-3. Admin clicks "Renew Token Now"
-4. Redirects to `/admin/storage` with auto-triggered OAuth popup
-5. Admin completes OAuth authorization
-6. New token is automatically saved
-7. Notification disappears and photos load correctly
-
-**Error Throttling**:
-- The backend throttles invalid token error retries (5-minute cooldown) to prevent log spam
-- Token renewal notifications are throttled (once per minute) to avoid repeated prompts
-- Access tokens are automatically persisted to the database after refresh
-
-**For Visitors**:
-- Visitors see broken images when tokens are invalid
-- Only admins/owners see the renewal notification (since they can fix it)
-- Once an admin renews the token, photos become accessible to all visitors
+Visitors see broken images until that key is saved. Only admins and owners see the banner.
 
 #### Amazon S3
 - **Access Key ID**: AWS access key ID
