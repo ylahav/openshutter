@@ -480,7 +480,6 @@
 		if (k === 'area') {
 			formData.coordinates = { latitude: '', longitude: '' };
 			formData.address = '';
-			formData.state = '';
 			formData.postalCode = '';
 		} else {
 			formData.areaBounds = null;
@@ -633,7 +632,7 @@
 		const parentPart = parent ? getLocationName(parent) : '';
 		const parts =
 			formData.locationKind === 'area'
-				? [namePart, parentPart, formData.city, formData.country]
+				? [namePart, parentPart, formData.city, formData.state, formData.country]
 						.map((s) => (typeof s === 'string' ? s.trim() : ''))
 						.filter(Boolean)
 				: [namePart, parentPart, formData.address, formData.city, formData.state, formData.postalCode, formData.country]
@@ -650,9 +649,10 @@
 				credentials: 'include',
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
+					query: parts.join(', '),
 					address: formData.locationKind === 'area' ? undefined : formData.address,
 					city: formData.city,
-					state: formData.locationKind === 'area' ? undefined : formData.state,
+					state: formData.state,
 					country: formData.country,
 					postalCode: formData.locationKind === 'area' ? undefined : formData.postalCode,
 					placeId: formData.placeId || undefined
@@ -664,6 +664,20 @@
 			}
 			const d = j.data ?? {};
 			const pick = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+			const hasLatin = (value: string) => /[A-Za-z]/.test(value);
+			const fillEmpty = (key: 'city' | 'state' | 'country' | 'postalCode' | 'address') => {
+				const value = pick(d[key]);
+				if (!value || !hasLatin(value)) return;
+				const current = formData[key].trim();
+				if (!current || !hasLatin(current)) formData[key] = value;
+			};
+			const englishName = pick(d.name) || pick(d.displayName);
+			if (englishName && hasLatin(englishName)) {
+				const currentName = formData.name.en.trim();
+				if (!currentName || !hasLatin(currentName)) {
+					formData.name = { ...formData.name, en: englishName };
+				}
+			}
 			if (formData.locationKind === 'area') {
 				const raw = d.areaBounds as Record<string, unknown> | undefined;
 				if (raw && typeof raw === 'object') {
@@ -677,8 +691,9 @@
 						formData.areaBounds = b;
 					}
 				}
-				if (pick(d.city) && !formData.city.trim()) formData.city = pick(d.city)!;
-				if (pick(d.country) && !formData.country.trim()) formData.country = pick(d.country)!;
+				fillEmpty('city');
+				fillEmpty('state');
+				fillEmpty('country');
 			} else {
 				const lat = d.latitude;
 				const lng = d.longitude;
@@ -687,11 +702,11 @@
 				}
 				formData.coordinates.latitude = String(lat);
 				formData.coordinates.longitude = String(lng);
-				if (pick(d.city) && !formData.city.trim()) formData.city = pick(d.city)!;
-				if (pick(d.state) && !formData.state.trim()) formData.state = pick(d.state)!;
-				if (pick(d.country) && !formData.country.trim()) formData.country = pick(d.country)!;
-				if (pick(d.postalCode) && !formData.postalCode.trim()) formData.postalCode = pick(d.postalCode)!;
-				if (pick(d.address) && !formData.address.trim()) formData.address = pick(d.address)!;
+				fillEmpty('city');
+				fillEmpty('state');
+				fillEmpty('country');
+				fillEmpty('postalCode');
+				fillEmpty('address');
 			}
 			geocodeFlash = translate('admin.locationGeocodeSuccess');
 			setTimeout(() => {
@@ -1414,7 +1429,7 @@
 					<p class="text-xs text-(--color-surface-600-400) mt-1">{$t('admin.locationPlaceIdGeocodeHint')}</p>
 				</div>
 				{:else}
-				<div class="grid grid-cols-2 gap-4">
+				<div class="grid grid-cols-3 gap-4">
 					<div>
 						<label for="city-area-create" class="block text-sm font-medium text-(--color-surface-800-200) mb-2">
 							{$t('admin.locationCityLabel')}
@@ -1425,6 +1440,19 @@
 							bind:value={formData.city}
 							list="location-city-options"
 							placeholder={$t('admin.locationCityPlaceholder')}
+							class="w-full px-3 py-2 border border-surface-300-700 rounded-md shadow-sm focus:ring-2 focus:ring-(--color-primary-500) focus:border-(--color-primary-500)"
+						/>
+					</div>
+					<div>
+						<label for="state-area-create" class="block text-sm font-medium text-(--color-surface-800-200) mb-2">
+							{$t('admin.locationStateProvinceLabel')}
+						</label>
+						<input
+							type="text"
+							id="state-area-create"
+							bind:value={formData.state}
+							list="location-state-options"
+							placeholder={$t('admin.locationStatePlaceholder')}
 							class="w-full px-3 py-2 border border-surface-300-700 rounded-md shadow-sm focus:ring-2 focus:ring-(--color-primary-500) focus:border-(--color-primary-500)"
 						/>
 					</div>
@@ -1706,7 +1734,7 @@
 					<p class="text-xs text-(--color-surface-600-400) mt-1">{$t('admin.locationPlaceIdGeocodeHint')}</p>
 				</div>
 				{:else}
-				<div class="grid grid-cols-2 gap-4">
+				<div class="grid grid-cols-3 gap-4">
 					<div>
 						<label for="city-area-edit" class="block text-sm font-medium text-(--color-surface-800-200) mb-2">
 							{$t('admin.locationCityLabel')}
@@ -1717,6 +1745,19 @@
 							bind:value={formData.city}
 							list="location-city-options"
 							placeholder={$t('admin.locationCityPlaceholder')}
+							class="w-full px-3 py-2 border border-surface-300-700 rounded-md shadow-sm focus:ring-2 focus:ring-(--color-primary-500) focus:border-(--color-primary-500)"
+						/>
+					</div>
+					<div>
+						<label for="state-area-edit" class="block text-sm font-medium text-(--color-surface-800-200) mb-2">
+							{$t('admin.locationStateProvinceLabel')}
+						</label>
+						<input
+							type="text"
+							id="state-area-edit"
+							bind:value={formData.state}
+							list="location-state-options"
+							placeholder={$t('admin.locationStatePlaceholder')}
 							class="w-full px-3 py-2 border border-surface-300-700 rounded-md shadow-sm focus:ring-2 focus:ring-(--color-primary-500) focus:border-(--color-primary-500)"
 						/>
 					</div>

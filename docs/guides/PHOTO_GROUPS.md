@@ -9,7 +9,7 @@ Videos are not grouped.
 Groups start **empty**. Photos are assigned from the album grid, the same way as **Set location**. Grouped photos are shown **inside that group’s accordion** in the Photos section (same tiles: select, edit, delete). Ungrouped photos sit below under **Ungrouped**.
 
 1. In **Photo groups**, click **Add group**. Set title, description, an optional **Location**, and — after photos are in the group — a **Leading photo**. **Random** leaves the choice unset. Use **Up** / **Down** for order. Click **Save groups**.
-2. In **Ungrouped**, select one or more photos.
+2. In **Ungrouped**, select one or more photos. Select one photo, then Shift-click another to select every photo between them.
 3. Click **Add to group** (bulk bar, also under **More**). Pick the group, then **Apply**. The photos move into that group’s accordion.
 
 On a group’s heading, **Select all** checks every photo in that group. The bulk bar (Set location, tags, Find place, and the rest) then applies to that selection. **Select all** again clears just those photos. Ungrouped photos have the same control.

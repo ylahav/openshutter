@@ -21,6 +21,7 @@ import { TextStyle } from '@tiptap/extension-text-style';
 	let editorDiv: HTMLDivElement | null = null; // Fallback contenteditable
 	let isInternalUpdate = false;
 	let useFallback = false;
+	let isLink = false;
 	let lastEmittedValue = value;
 	let lastExternalValue = value;
 
@@ -77,12 +78,16 @@ import { TextStyle } from '@tiptap/extension-text-style';
 				],
 				content: value || '',
 				onUpdate: ({ editor: currentEditor }) => {
+					isLink = currentEditor.isActive('link');
 					if (isInternalUpdate) return;
 					const normalizedHtml = normalizeTrailingSpace(currentEditor, currentEditor.getHTML());
 					if (normalizedHtml === lastEmittedValue) return;
 					lastEmittedValue = normalizedHtml;
 					lastExternalValue = normalizedHtml;
 					onChange(normalizedHtml);
+				},
+				onSelectionUpdate: ({ editor: currentEditor }) => {
+					isLink = currentEditor.isActive('link');
 				},
 				editorProps: {
 					attributes: {
@@ -202,6 +207,17 @@ import { TextStyle } from '@tiptap/extension-text-style';
 			if (url) {
 				execCommand('createLink', url);
 			}
+		}
+	}
+
+	function removeLink() {
+		if (editor && !useFallback) {
+			editor.chain().focus().unsetLink().run();
+			isLink = editor.isActive('link');
+		} else if (editorDiv && useFallback) {
+			document.execCommand('unlink', false);
+			editorDiv.focus();
+			handleInput();
 		}
 	}
 
@@ -369,7 +385,7 @@ import { TextStyle } from '@tiptap/extension-text-style';
 			<button
 				type="button"
 				on:click={insertLink}
-				class="p-2 rounded hover:bg-gray-200 text-gray-700 hover:text-gray-900"
+				class="p-2 rounded hover:bg-gray-200 text-gray-700 hover:text-gray-900 {isLink ? 'bg-gray-300' : ''}"
 				title="Insert Link"
 			>
 				<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
@@ -378,6 +394,29 @@ import { TextStyle } from '@tiptap/extension-text-style';
 						d="M12.586 4.586a2 2 0 112.828 2.828l-3 3a2 2 0 01-2.828 0 1 1 0 00-1.414 1.414 4 4 0 005.656 0l3-3a4 4 0 00-5.656-5.656l-1.5 1.5a1 1 0 101.414 1.414l1.5-1.5zm-5 5a2 2 0 012.828 0 1 1 0 101.414-1.414 4 4 0 00-5.656 0l-3 3a4 4 0 105.656 5.656l1.5-1.5a1 1 0 10-1.414-1.414l-1.5 1.5a2 2 0 11-2.828-2.828l3-3z"
 						clip-rule="evenodd"
 					/>
+				</svg>
+			</button>
+			<button
+				type="button"
+				on:click={removeLink}
+				disabled={!useFallback && !isLink}
+				class="p-2 rounded hover:bg-gray-200 text-gray-700 hover:text-gray-900 disabled:opacity-50 disabled:cursor-not-allowed"
+				title="Remove Link"
+			>
+				<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+					<path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101"
+					/>
+					<path
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						stroke-width="2"
+						d="M10.172 13.828a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.102 1.101"
+					/>
+					<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6" />
 				</svg>
 			</button>
 		</div>

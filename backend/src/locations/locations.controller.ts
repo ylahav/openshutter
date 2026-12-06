@@ -27,10 +27,18 @@ import { allowedParentLevels, hierarchyError, isGeoLevel, parentChainError, type
 type NominatimHit = {
   lat?: string;
   lon?: string;
+  name?: string;
   display_name?: string;
   boundingbox?: string[];
   address?: Record<string, string>;
 };
+
+function latinText(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const text = value.trim();
+  if (!text || !/[A-Za-z]/.test(text)) return undefined;
+  return text;
+}
 
 function areaBoundsFromGoogleGeometry(geom: {
   bounds?: { southwest: { lat: number; lng: number }; northeast: { lat: number; lng: number } };
@@ -59,6 +67,38 @@ function areaBoundsFromNominatimBbox(hit: NominatimHit): { south: number; north:
   if (![south, north, west, east].every((n) => Number.isFinite(n))) return undefined;
   if (south < -90 || north > 90 || west < -180 || east > 180) return undefined;
   return { south, north, west, east };
+}
+
+type GoogleAddressComponent = { long_name?: string; types?: string[] };
+
+function googleLongName(components: GoogleAddressComponent[] | undefined, ...types: string[]): string | undefined {
+  if (!components?.length) return undefined;
+  for (const type of types) {
+    const hit = components.find((c) => Array.isArray(c.types) && c.types.includes(type));
+    const name = typeof hit?.long_name === 'string' ? hit.long_name.trim() : '';
+    if (name) return name;
+  }
+  return undefined;
+}
+
+function addressFromGoogle(components: GoogleAddressComponent[] | undefined): {
+  address?: string;
+  city?: string;
+  state?: string;
+  country?: string;
+  postalCode?: string;
+} {
+  const line = [googleLongName(components, 'street_number'), googleLongName(components, 'route')]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
+  return {
+    address: latinText(line),
+    city: latinText(googleLongName(components, 'locality', 'postal_town', 'administrative_area_level_2', 'sublocality')),
+    state: latinText(googleLongName(components, 'administrative_area_level_1')),
+    country: latinText(googleLongName(components, 'country')),
+    postalCode: googleLongName(components, 'postal_code'),
+  };
 }
 
 function isValidAreaBounds(b: { south: number; north: number; west: number; east: number }): boolean {
@@ -144,12 +184,14 @@ export class LocationsController {
   } {
     const a = hit.address;
     if (!a) return {};
-    const line = [a.house_number, a.road].filter(Boolean).join(' ').trim();
+    const road = latinText(a.road);
+    const house = typeof a.house_number === 'string' ? a.house_number.trim() : '';
+    const line = road ? [house, road].filter(Boolean).join(' ').trim() : '';
     return {
-      address: line || undefined,
-      city: (a.city || a.town || a.village || a.hamlet || a.municipality) as string | undefined,
-      state: (a.state || a.region) as string | undefined,
-      country: a.country,
+      address: line || latinText(hit.display_name) || latinText(hit.name),
+      city: latinText(a.city || a.town || a.village || a.hamlet || a.municipality || a.city_district),
+      state: latinText(a.province || a.state || a.region || a.state_district),
+      country: latinText(a.country),
       postalCode: a.postcode,
     };
   }
@@ -279,12 +321,13 @@ export class LocationsController {
       const googleKey = process.env.GOOGLE_MAPS_API_KEY?.trim();
       const placeId = typeof body.placeId === 'string' ? body.placeId.trim() : '';
       if (placeId && googleKey) {
-        const u = `https://maps.googleapis.com/maps/api/geocode/json?place_id=${encodeURIComponent(placeId)}&key=${encodeURIComponent(googleKey)}`;
+        const u = `https://maps.googleapis.com/maps/api/geocode/json?place_id=${encodeURIComponent(placeId)}&language=en&key=${encodeURIComponent(googleKey)}`;
         const res = await fetch(u, { signal: AbortSignal.timeout(15000) });
         const data = (await res.json()) as {
           status?: string;
           results?: Array<{
             formatted_address?: string;
+            address_components?: GoogleAddressComponent[];
             geometry?: {
               location?: { lat: number; lng: number };
               bounds?: { southwest: { lat: number; lng: number }; northeast: { lat: number; lng: number } };
@@ -297,10 +340,15 @@ export class LocationsController {
           const loc = r.geometry?.location;
           const areaBounds = r.geometry ? areaBoundsFromGoogleGeometry(r.geometry) : undefined;
           if (loc && typeof loc.lat === 'number' && typeof loc.lng === 'number') {
+            const parsed = addressFromGoogle(r.address_components);
+            const formatted = latinText(r.formatted_address);
             return {
               latitude: loc.lat,
               longitude: loc.lng,
-              formattedAddress: r.formatted_address,
+              formattedAddress: formatted,
+              name: parsed.city || formatted,
+              ...parsed,
+              address: parsed.address || formatted,
               areaBounds: areaBounds && isValidAreaBounds(areaBounds) ? areaBounds : undefined,
               source: 'google' as const,
             };
@@ -320,7 +368,7 @@ export class LocationsController {
         );
       }
 
-      const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`;
+      const url = `https://nominatim.openstreetmap.org/search?format=json&addressdetails=1&accept-language=en&limit=1&q=${encodeURIComponent(q)}`;
       const res = await fetch(url, {
         headers: { 'User-Agent': this.nominatimUserAgent, Accept: 'application/json' },
         signal: AbortSignal.timeout(15000),
@@ -342,11 +390,13 @@ export class LocationsController {
         throw new BadRequestException('Coordinates out of range');
       }
       const nb = areaBoundsFromNominatimBbox(hit);
+      const parsed = this.mergeNominatimAddress(hit);
       return {
         latitude: lat,
         longitude: lon,
-        displayName: hit.display_name,
-        ...this.mergeNominatimAddress(hit),
+        displayName: latinText(hit.display_name),
+        name: latinText(hit.name) || parsed.city || latinText(hit.display_name),
+        ...parsed,
         areaBounds: nb && isValidAreaBounds(nb) ? nb : undefined,
         source: 'nominatim' as const,
       };

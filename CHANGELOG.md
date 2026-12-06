@@ -1,3 +1,13 @@
+## [1.7.6] - 2026-12-06
+
+### Added
+- **Remove link.** The description editor has a Remove Link button beside Insert Link. Click the linked text, then Remove Link. The words stay.
+
+### Changed
+- **Find on map.** Adding a location and clicking Find on map fills city, state or province, country, and address in English. A name or address still written in another language is replaced with the English place name. English text you already typed stays.
+- **Album photo selection.** On an album, select one photo, then Shift-click another. Every photo between them is selected, in the order shown on the page. A normal click still selects or clears just that photo.
+- **Album pages.** The row of subalbum buttons is hidden. Child albums stay in the gallery.
+
 ## [1.7.5] - 2026-12-04
 
 ### Changed

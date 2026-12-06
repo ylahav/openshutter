@@ -131,6 +131,8 @@
 	
 	// Bulk operations
 	let selectedPhotoIds = $state(new Set<string>());
+	/** Photo that a later Shift-click ranges from. */
+	let selectionAnchorId = $state<string | null>(null);
 	let showLocationDialog = $state(false);
 	let showAddToGroupDialog = $state(false);
 	let selectedGroupId = $state('');
@@ -386,11 +388,47 @@
 		}
 	}
 
+	function displayedPhotoIds(): string[] {
+		if (!hasPhotoGroups) return photosByTakenAt.map((photo) => photo._id);
+		return [
+			...photoGroupLayout.groups.flatMap((section) => section.photos.map((photo) => photo._id)),
+			...photoGroupLayout.ungrouped.map((photo) => photo._id)
+		];
+	}
+
 	function togglePhotoSelection(photoId: string) {
 		const next = new Set(selectedPhotoIds);
 		if (next.has(photoId)) next.delete(photoId);
 		else next.add(photoId);
 		selectedPhotoIds = next;
+		selectionAnchorId = photoId;
+	}
+
+	/** Select every photo from the last clicked photo through this one, in grid order. */
+	function selectPhotoRange(photoId: string) {
+		const ids = displayedPhotoIds();
+		const anchor =
+			selectionAnchorId && ids.includes(selectionAnchorId) ? selectionAnchorId : photoId;
+		const start = ids.indexOf(anchor);
+		const end = ids.indexOf(photoId);
+		if (start < 0 || end < 0) {
+			togglePhotoSelection(photoId);
+			return;
+		}
+		const from = Math.min(start, end);
+		const to = Math.max(start, end);
+		const next = new Set(selectedPhotoIds);
+		for (let i = from; i <= to; i++) next.add(ids[i]);
+		selectedPhotoIds = next;
+		if (!selectionAnchorId) selectionAnchorId = photoId;
+	}
+
+	function onPhotoSelectClick(event: MouseEvent, photoId: string) {
+		event.preventDefault();
+		event.stopPropagation();
+		window.getSelection()?.removeAllRanges();
+		if (event.shiftKey) selectPhotoRange(photoId);
+		else togglePhotoSelection(photoId);
 	}
 
 	function toggleSelectAll() {
@@ -415,6 +453,7 @@
 
 	function clearPhotoSelection() {
 		selectedPhotoIds = new Set();
+		selectionAnchorId = null;
 	}
 
 	async function loadLocations() {
@@ -1426,7 +1465,17 @@
 					{@const takenAtLabel = formatPhotoTakenAt(photo)}
 					{@const locationLabel = photoLocationLabel(photo)}
 					{@const tileAspect = photoTileAspectRatio(photo)}
-					<div class="relative z-0 group">
+					<div
+						class="relative z-0 group select-none"
+						onclick={(event) => {
+							if (!event.shiftKey) return;
+							const target = event.target;
+							if (target instanceof Element && target.closest('a, button')) return;
+							event.preventDefault();
+							window.getSelection()?.removeAllRanges();
+							selectPhotoRange(photo._id);
+						}}
+					>
 						<div
 							class="relative overflow-hidden rounded-lg bg-(--color-surface-200-800) {tileAspect
 								? ''
@@ -1436,14 +1485,26 @@
 							style={tileAspect ? `aspect-ratio: ${tileAspect}` : ''}
 						>
 							<div class="absolute top-2 left-2 z-20">
-								<input
-									type="checkbox"
-									checked={isSelected}
-									onclick={(e) => e.stopPropagation()}
-									onchange={() => togglePhotoSelection(photo._id)}
-									class="h-5 w-5 cursor-pointer rounded border-surface-300-700 bg-(--color-surface-50-950)/90 text-(--color-primary-600) accent-(--color-primary-600) focus:ring-(--color-primary-500)"
-									title={isSelected ? 'Deselect' : 'Select'}
-								/>
+								<button
+									type="button"
+									role="checkbox"
+									aria-checked={isSelected}
+									onclick={(event) => onPhotoSelectClick(event, photo._id)}
+									class="flex h-5 w-5 items-center justify-center rounded border {isSelected
+										? 'border-(--color-primary-600) bg-(--color-primary-600) text-white'
+										: 'border-surface-300-700 bg-(--color-surface-50-950)/90 text-transparent'} cursor-pointer focus:ring-2 focus:ring-(--color-primary-500)"
+									title={isSelected
+										? 'Deselect'
+										: 'Select. Shift-click another photo to select the range.'}
+								>
+									<svg class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+										<path
+											fill-rule="evenodd"
+											d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
+											clip-rule="evenodd"
+										/>
+									</svg>
+								</button>
 							</div>
 							{#if isProcessing}
 								<div class="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-(--color-surface-100-900) text-(--color-surface-600-400)">

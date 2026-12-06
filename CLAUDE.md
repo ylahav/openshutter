@@ -11,7 +11,7 @@ OpenShutter is a self-hosted photo gallery management system. The monorepo conta
 
 Database: MongoDB (default URI `mongodb://localhost:27017/openshutter`).
 
-**Version** is `package.json` (`1.7.5`) in the root, frontend, and backend packages — keep them in sync. The admin left sidebar footer shows it (`$lib/app-version` → `AdminSidebar`).
+**Version** is `package.json` (`1.7.6`) in the root, frontend, and backend packages — keep them in sync. The admin left sidebar footer shows it (`$lib/app-version` → `AdminSidebar`).
 
 ## Commands
 
@@ -99,7 +99,7 @@ Visitor `GET /api/albums/:idOrAlias/data` returns `album.photoGroups` (with `loc
 
 ### Locations
 
-A location may sit in a tree: **country** (no parent) → **state** → **city** → **name**. Fields are `geoLevel` and `parentId` on the location document, plus the country, state, and city text already stored on a place. The location editor does not ask for a Hierarchy level; country, state, and city are the fields. **Admin → Locations** shows the tree; places with no level are grouped by their country text. Album, photo, and video pickers step through country, state, city, and name. Choosing a country narrows the lists under it, and choosing a name, city, or state fills the fields above it when those values exist. Deleting a location that still has children is rejected. A country, state, or city is stored as an area; a name stays a pin.
+A location may sit in a tree: **country** (no parent) → **state** → **city** → **name**. Fields are `geoLevel` and `parentId` on the location document, plus the country, state, and city text already stored on a place. The location editor does not ask for a Hierarchy level; country, state, and city are the fields. **Find on map** fills city, state or province, country, and address in English from the place name. **Admin → Locations** shows the tree; places with no level are grouped by their country text. Album, photo, and video pickers step through country, state, city, and name. Choosing a country narrows the lists under it, and choosing a name, city, or state fills the fields above it when those values exist. Deleting a location that still has children is rejected. A country, state, or city is stored as an area; a name stays a pin.
 
 The album cover (`AlbumCover`) shows **Albums / parent / …** above the title (`album.ancestorAlbums` from `getAlbumData`), not a single back link. Admin album detail and album edit (`AlbumBreadcrumbs`) show the same parents between Albums Management and the current album. Those lookups use `GET /api/admin/albums/:id`, so an unpublished parent stays in the trail. Photo tiles use `getPhotoGridUrl` — remote/CDN providers request the **large** (~800px) thumbnail, not the original and not 200px `small`; local storage still prefers the original. Grid CSS keeps native width/height (`object-fit: contain`).
 
