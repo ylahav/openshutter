@@ -2,7 +2,7 @@
 
 A comprehensive photo gallery management system with multi-storage support, advanced organization features, and beautiful presentations.
 
-**Version 1.7.6** — also shown at the bottom of the admin left sidebar. Release notes: [`CHANGELOG.md`](./CHANGELOG.md).
+**Version 1.8.0** — also shown at the bottom of the admin left sidebar. Release notes: [`CHANGELOG.md`](./CHANGELOG.md).
 
 🌐 **Live Demo**: [demo.openshutter.org](https://demo.openshutter.org)
 
