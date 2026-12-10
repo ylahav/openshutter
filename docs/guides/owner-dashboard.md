@@ -52,7 +52,7 @@ The Owner Dashboard provides a focused interface for users with the 'owner' role
 - Edit own albums only
 - Delete own albums only
 - Set album privacy and featured status
-- **Photo groups** on album detail (`/admin/albums/:id`, same page Editors use): create empty groups (title, description, optional location, optional leading photo, order), then select photos and **Add to group** (bulk action). **Random** leaves the leading photo unset. Saved via `PUT /api/admin/albums/:id/photo-groups` (ownership enforced). The public album opens each group as a closed accordion and shows a random published photo from the group when none was chosen. Guide: [`PHOTO_GROUPS.md`](./PHOTO_GROUPS.md).
+- **Photo groups** on album detail (`/admin/albums/:id`, same page Editors use): create empty groups (title, description, optional location, optional leading photo, order). **Find location** shows a place the photos confirm; **Use this location**, then **Save groups**, stores it. Then select photos and **Add to group** (bulk action). **Random** leaves the leading photo unset. Saved via `PUT /api/admin/albums/:id/photo-groups` (ownership enforced). The public album opens each group as a closed accordion and shows a random published photo from the group when none was chosen. Guide: [`PHOTO_GROUPS.md`](./PHOTO_GROUPS.md).
 
 #### Album Cards Display
 - Cover photo thumbnail

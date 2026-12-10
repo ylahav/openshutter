@@ -7,7 +7,7 @@
 	import { handleError, handleApiErrorResponse } from '$lib/utils/errorHandler';
 	import { adminToast } from '$lib/admin/adminToast';
 	import { adminBtnPrimarySm, adminBtnSecondary } from '$lib/admin/admin-cerberus';
-	import { locationDisplayName, locationHierarchyLabel } from '$lib/utils/location-hierarchy';
+	import { locationHierarchyLabel } from '$lib/utils/location-hierarchy';
 	import { sharedGroupLocation } from '$lib/utils/group-location';
 	import LocationCascadeSelect from '$lib/components/admin/LocationCascadeSelect.svelte';
 	import { getPhotoGridUrl } from '$lib/utils/photoUrl';
@@ -46,8 +46,8 @@
 	let locationOptions = $state<
 		Array<{ _id: string; name?: unknown; geoLevel?: string | null; parentId?: string | null; country?: string | null; state?: string | null; city?: string | null; ancestors?: Array<{ name?: unknown }> }>
 	>([]);
-	let findingGroupId = $state('');
 	let findNotes = $state<Record<string, string>>({});
+	let findSuggestions = $state<Record<string, string>>({});
 
 	onMount(async () => {
 		try {
@@ -122,105 +122,51 @@
 		draft = draft.map((group) => (group._id === groupId ? { ...group, locationId } : group));
 	}
 
-	function locationNameKey(name: unknown): string {
-		return locationDisplayName(name, 'en').trim().toLowerCase();
-	}
-
-	async function findGroupLocation(groupId: string) {
+	function findGroupLocation(groupId: string) {
 		const group = draft.find((item) => item._id === groupId);
-		if (!group || findingGroupId) return;
+		if (!group) return;
+		const title = MultiLangUtils.getTextValue(group.title, $currentLanguage).trim();
 		const groupPhotos = photosInGroup(group);
 		if (groupPhotos.length === 0) {
+			findSuggestions = { ...findSuggestions, [groupId]: '' };
 			findNotes = { ...findNotes, [groupId]: 'Add photos to this group first.' };
 			return;
 		}
-		findingGroupId = groupId;
-		findNotes = { ...findNotes, [groupId]: '' };
-		try {
-			const shared = sharedGroupLocation(
-				groupPhotos.map(photoLocationId),
-				locationOptions
-			);
-			if (shared) {
-				setGroupLocation(groupId, shared);
-				const label = locationHierarchyLabel(
-					locationOptions.find((location) => location._id === shared) ?? { name: '' },
-					$currentLanguage
-				);
-				findNotes = {
-					...findNotes,
-					[groupId]: label
-						? `Using ${label}, from the photos in this group. Save groups to keep it.`
-						: 'Location set from the photos in this group. Save groups to keep it.'
-				};
-				return;
-			}
-
-			const response = await fetch('/api/admin/photos/find-place', {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				credentials: 'include',
-				body: JSON.stringify({ photoIds: groupPhotos.map((photo) => photo._id) })
-			});
-			const result = await response.json().catch(() => ({}));
-			if (!response.ok || result.success === false) {
-				findNotes = {
-					...findNotes,
-					[groupId]: result.error || 'Could not find a location for this group.'
-				};
-				return;
-			}
-			const suggestions = Array.isArray(result.data?.suggestions) ? result.data.suggestions : [];
-			const suggestion = suggestions[0] as
-				| { name?: string; source?: string; latitude?: number; longitude?: number }
-				| undefined;
-			const name = suggestion?.name?.trim() || '';
-			if (!name) {
-				findNotes = {
-					...findNotes,
-					[groupId]: 'No place recognized in these photos.'
-				};
-				return;
-			}
-			let locationId =
-				locationOptions.find((location) => locationNameKey(location.name) === name.toLowerCase())?._id || '';
-			if (!locationId) {
-				const createdResponse = await fetch('/api/admin/locations', {
-					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
-					credentials: 'include',
-					body: JSON.stringify({
-						name: { en: name },
-						category: suggestion?.source === 'landmark' ? 'landmark' : 'custom',
-						locationKind: 'place',
-						isActive: true,
-						coordinates:
-							suggestion?.latitude != null && suggestion?.longitude != null
-								? { latitude: suggestion.latitude, longitude: suggestion.longitude }
-								: undefined
-					})
-				});
-				const created = await createdResponse.json().catch(() => ({}));
-				locationId = created.data?._id ? String(created.data._id) : '';
-				if (!createdResponse.ok || !locationId) {
-					findNotes = {
-						...findNotes,
-						[groupId]: created.error || 'Could not save the place found for this group.'
-					};
-					return;
-				}
-				locationOptions = [...locationOptions, { _id: locationId, name: { en: name }, geoLevel: 'name', parentId: null }];
-			}
-			setGroupLocation(groupId, locationId);
+		const shared = sharedGroupLocation(
+			groupPhotos.map(photoLocationId),
+			locationOptions,
+			title
+		);
+		if (!shared) {
+			findSuggestions = { ...findSuggestions, [groupId]: '' };
 			findNotes = {
 				...findNotes,
-				[groupId]: `Using ${name}, recognized in the photos. Save groups to keep it.`
+				[groupId]: 'These photos do not confirm one location.'
 			};
-		} catch (err) {
-			findNotes = { ...findNotes, [groupId]: handleError(err, 'Could not find a location for this group.') };
-		} finally {
-			findingGroupId = '';
+			return;
 		}
+		findSuggestions = { ...findSuggestions, [groupId]: shared };
+		const label = locationHierarchyLabel(
+			locationOptions.find((location) => location._id === shared) ?? { name: '' },
+			$currentLanguage
+		);
+		findNotes = {
+			...findNotes,
+			[groupId]: label
+				? `${label}. Not saved yet.`
+				: 'Location found. Not saved yet.'
+		};
+	}
+
+	function useFoundLocation(groupId: string) {
+		const locationId = findSuggestions[groupId];
+		if (!locationId) return;
+		setGroupLocation(groupId, locationId);
+		findSuggestions = { ...findSuggestions, [groupId]: '' };
+		findNotes = {
+			...findNotes,
+			[groupId]: 'Added to this group. Save groups to store it.'
+		};
 	}
 
 	function photoLabel(photo: GroupPhoto): string {
@@ -352,10 +298,10 @@
 									<button
 										type="button"
 										class="text-xs px-2 py-1 border border-surface-300-700 rounded disabled:opacity-50"
-										disabled={findingGroupId === group._id || photosInGroup(group).length === 0}
+										disabled={photosInGroup(group).length === 0}
 										onclick={() => findGroupLocation(group._id)}
 									>
-										{findingGroupId === group._id ? 'Looking…' : 'Find location'}
+										Find location
 									</button>
 								</div>
 								<LocationCascadeSelect
@@ -366,7 +312,16 @@
 										draft = draft.map((g) => (g._id === group._id ? { ...g, locationId: locationId || null } : g));
 									}}
 								/>
-								{#if findNotes[group._id]}
+								{#if findSuggestions[group._id]}
+									<p class="mt-1 text-sm text-(--color-surface-800-200)">{findNotes[group._id]}</p>
+									<button
+										type="button"
+										class="mt-1 text-xs px-2 py-1 border border-surface-300-700 rounded"
+										onclick={() => useFoundLocation(group._id)}
+									>
+										Use this location
+									</button>
+								{:else if findNotes[group._id]}
 									<p class="mt-1 text-sm text-(--color-surface-600-400)">{findNotes[group._id]}</p>
 								{/if}
 							</div>

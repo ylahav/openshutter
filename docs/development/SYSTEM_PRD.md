@@ -602,7 +602,7 @@ Operational notes:
 - **Batch photo tagging** ✅
 - **Owner user case with dedicated dashboard** ✅
 - **Album ownership tracking and access control** ✅
-- **Album photo groups** ✅ — titled, ordered photo sections with an optional leading photo; empty groups + bulk **Add to group** (`PUT /api/admin/albums/:id/photo-groups`). No leading photo shows a random published photo from the group on the public album. Guide: [`PHOTO_GROUPS.md`](../guides/PHOTO_GROUPS.md).
+- **Album photo groups** ✅ — titled, ordered photo sections with an optional leading photo; empty groups + bulk **Add to group** (`PUT /api/admin/albums/:id/photo-groups`). **Find location** shows a place the photos confirm; **Use this location**, then **Save groups**, stores it. No leading photo shows a random published photo from the group on the public album. Guide: [`PHOTO_GROUPS.md`](../guides/PHOTO_GROUPS.md).
 - **Modern template system with CSS Modules** ✅
 - **CSS variables system for consistent theming** ✅
 - **Hero sections with dynamic background images** ✅

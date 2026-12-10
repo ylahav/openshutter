@@ -1,7 +1,7 @@
-## [1.8.0] - 2026-12-07
+## [1.8.0] - 2026-12-10
 
 ### Added
-- **Find location on a photo group.** On an album, open a group and click **Find location**. When the photos already have places, the group uses the place they share: the same pin, or the city, state, or country above different pins. When the photos have no place, the photos are checked for a recognized place and that location is set on the group. Save groups to keep it. The group location still does not change each photo.
+- **Find location on a photo group.** On an album, open a group and click **Find location**. The location comes from the photos. A country or province the photos agree on only limits the search, and the group title can limit it further. The place shown is one the photos confirm. **Find location** only shows that place. **Use this location**, then **Save groups**, stores it. The group location still does not change each photo.
 
 ## [1.7.6] - 2026-12-06
 
