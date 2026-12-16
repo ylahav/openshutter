@@ -66,7 +66,7 @@ The app supports multiple "owners", each with their own subdomain or custom doma
 
 ### Storage providers
 
-Storage (Google Drive, AWS S3, Backblaze B2, Wasabi, local) is configured through the **admin panel UI**, not env vars — credentials are stored in the database. The `backend/src/storage/` module abstracts all providers behind a common interface.
+Storage (Google Drive, AWS S3, Backblaze B2, Wasabi, local) is configured through the **admin panel UI**, not env vars — credentials are stored in the database. The `backend/src/storage/` module abstracts all providers behind a common interface. **Import from Drive** (`/admin/photos/upload` → Import from Drive) takes a folder path relative to the configured Drive root, lists the photos in that folder, and registers each one through the photo upload pipeline. The original file stays in the folder. The album must use Google Drive. The folder path is stored on the album as `importSourcePath` and filled in on the next visit. A `locations.json` beside the photos (`file`, `location`, `landmark`, `coordinates`) creates any missing place and sets `photo.location`.
 
 ### Templating system
 

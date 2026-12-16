@@ -11,6 +11,7 @@ Upload individual or multiple photos through the web interface.
 **Access**: `/admin/photos/upload`
 
 **Features**:
+
 - Drag and drop support
 - Multiple file selection
 - Real-time upload progress
@@ -18,6 +19,7 @@ Upload individual or multiple photos through the web interface.
 - Detailed upload reports
 
 **Supported Formats**:
+
 - JPEG/JPG
 - PNG
 - GIF
@@ -34,6 +36,7 @@ Upload all photos from a local folder on your computer in a single operation.
 **Access**: `/admin/photos/upload` → "Upload from Folder" tab
 
 **Features**:
+
 - Browser-based folder selection
 - Automatic image detection
 - Batch processing with individual file progress
@@ -42,6 +45,7 @@ Upload all photos from a local folder on your computer in a single operation.
 - Error handling and recovery
 
 **Usage**:
+
 1. Navigate to `/admin/photos/upload`
 2. Select an album (required)
 3. Switch to "Upload from Folder" tab
@@ -52,6 +56,7 @@ Upload all photos from a local folder on your computer in a single operation.
 **Note**: This uses client-side folder selection. Files are uploaded individually through the standard upload endpoint. For server-side folder uploads, use the API endpoint directly.
 
 **Request Body**:
+
 ```json
 {
   "folderPath": "/path/to/photos",
@@ -63,6 +68,7 @@ Upload all photos from a local folder on your computer in a single operation.
 ```
 
 **Response**:
+
 ```json
 {
   "total": 10,
@@ -91,6 +97,30 @@ Upload all photos from a local folder on your computer in a single operation.
 }
 ```
 
+### 3. Import from a Google Drive folder
+
+Put the album’s photos in a folder inside the Google Drive folder configured in Admin → Storage. Open the album’s upload page and import that folder.
+
+**Access**: `/admin/photos/upload?albumId=…` → **Import from Drive**
+
+The album must use Google Drive. The path is relative to the Drive root (the folder set in Admin → Storage), for example `2024/italy`. After an import starts, that path is saved on the album and filled in the next time you open Import from Drive. The server lists the photos in that folder only, not in subfolders, and registers each one the same way an upload does: duplicate check, thumbnails, EXIF, and a database record. The original file stays in the Drive folder. It is not copied again.
+
+If the same folder contains `locations.json`, each row is matched to a photo by filename. Text after the JSON list is ignored. The row has `file`, `location`, `landmark`, and `coordinates` (`lat`, `lng`). A location string that is not already in Locations is added as a place (country and city are taken from the end of the string, and the coordinates are stored on the place). The photo’s location is set to that place. The landmark is saved as the photo description when the description is empty. A photo that was skipped as a duplicate still receives its location.
+
+The work runs in the background so a large folder does not depend on one long HTTP request. The page polls until the import finishes. Keep the page open to see the report. An Editor can import only into albums they created.
+
+**Request** `POST /api/photos/import-from-drive`:
+
+```json
+{
+  "folderPath": "2024/italy",
+  "albumId": "album-id",
+  "replaceIfExists": false
+}
+```
+
+**Response**: `{ "jobId": "…" }`. Poll `GET /api/photos/import-from-drive/:jobId` until `status` is `completed` or `failed`. A completed job includes the same upload report as a folder upload (`successful`, `skipped`, `failed`, and per-file reasons).
+
 ## Duplicate Detection
 
 OpenShutter automatically detects duplicate photos using multiple methods:
@@ -106,9 +136,10 @@ The same filename in a different album is not a duplicate.
 
 ## Upload Reports
 
-Both upload methods provide detailed reports with:
+Upload and Drive import both return a report with:
 
 ### Summary Statistics
+
 - **Total**: Total number of files processed
 - **Successful**: Number of successfully uploaded photos
 - **Skipped**: Number of duplicates or skipped files
@@ -117,26 +148,31 @@ Both upload methods provide detailed reports with:
 ### Detailed Lists
 
 #### Successful Uploads
+
 - Filename
 - Photo ID (for reference)
 - Success message
 
 #### Skipped Files
+
 - Filename
 - Reason for skipping (identical bytes include `photoId` and `albumId`)
 
 #### Failed Uploads
+
 - Filename
 - Error message describing the failure
 
 ## API Endpoints
 
 ### Single Photo Upload
+
 **Endpoint**: `POST /api/photos/upload`
 
 **Method**: FormData (multipart/form-data)
 
 **Parameters**:
+
 - `file`: Photo file (required)
 - `albumId`: Album ID (optional)
 - `title`: Photo title (optional)
@@ -144,11 +180,13 @@ Both upload methods provide detailed reports with:
 - `tags`: Comma-separated tags or JSON array (optional)
 
 **Response**:
+
 - Success: Photo object with `_id`, metadata, and storage information
 - Skipped: Object with `skipped: true` and `reason`
 - Error: Error object with `error` message
 
 ### Bulk Folder Upload (Server-Side)
+
 **Endpoint**: `POST /api/photos/upload-from-folder`
 
 **Method**: JSON
@@ -156,6 +194,7 @@ Both upload methods provide detailed reports with:
 **Note**: This endpoint is for server-side folder uploads. The web interface uses client-side folder selection which uploads files individually.
 
 **Request Body**:
+
 ```json
 {
   "folderPath": "/path/to/photos",
@@ -168,19 +207,30 @@ Both upload methods provide detailed reports with:
 
 **Response**: UploadReport object (see above)
 
+### Import from a Google Drive folder
+
+**Endpoint**: `POST /api/photos/import-from-drive`, then `GET /api/photos/import-from-drive/:jobId`
+
+**Method**: JSON. Admin or Editor. The album must use Google Drive.
+
+See [Import from a Google Drive folder](#3-import-from-a-google-drive-folder).
+
 ## Technical Details
 
 ### Hash Storage
+
 - SHA-256 hash is stored in the `hash` field of each photo document
 - Hash is indexed for fast duplicate lookups
 - Hash is calculated from the original file buffer before compression
 
 ### Database Indexes
+
 - `hash`: Indexed for fast duplicate detection
 - `originalFilename + size`: Composite index for fallback detection
 - `filename`: Unique index (already exists)
 
 ### Error Handling
+
 - Network errors are caught and reported
 - File read errors are caught per-file
 - Invalid file formats are skipped
@@ -195,25 +245,30 @@ Both upload methods provide detailed reports with:
 5. **File Formats**: Stick to supported image formats for best compatibility
 6. **File Sizes**: Keep files under 100MB for optimal performance
 7. **Server Folder Uploads**: For server-side folder uploads, use the API endpoint directly with absolute paths
+8. **Drive folder import**: Put originals in a folder under the configured Drive root, then use **Import from Drive** on the album upload page. The path is relative to that root.
 
 ## Troubleshooting
 
 ### Upload Fails with "File too large"
+
 - Check nginx configuration: `client_max_body_size 100M;`
 - Set `BODY_SIZE_LIMIT=100M` environment variable
 - See [Upload size limits](#upload-size-limits) below
 
 ### Duplicate Detection Not Working
+
 - Ensure photos have been uploaded at least once (hash needs to be calculated)
 - Check database indexes are created
 - Verify hash field is being populated
 
 ### Folder Upload Issues
+
 - **Client-side folder selection**: Ensure you're selecting a folder from your computer, not entering a server path
 - **No files selected**: Make sure the folder contains image files (JPEG, PNG, GIF, BMP, WebP, TIFF)
 - **Server-side folder upload**: If using the API endpoint directly, verify the path exists on the server, check file system permissions, and use absolute paths
 
 ### Some Photos Skipped Unexpectedly
+
 - Check the upload report for specific reasons
 - Verify hash calculation is working correctly
 - Check if photos exist in the database with the same hash. The skip reason includes that photo’s `photoId` and `albumId`.
@@ -265,7 +320,7 @@ Cloudflare cannot disable its proxy per URL path on the same hostname. Long **bu
 4. **Restart** the SvelteKit process after changing env (CSRF for this setup is fixed by runtime `ORIGIN`, not only by rebuild).
 5. **Log in again** after changing `AUTH_COOKIE_DOMAIN` so the session cookie is set on the parent domain.
 
-If uploads fail with **`Cross-site POST form submissions are forbidden`**, `ORIGIN` is missing, wrong, or comma-separated. Set a **single** `ORIGIN=https://your-domain-name.com` and restart. Do **not** put `direct.…` in `ORIGIN`.
+If uploads fail with `**Cross-site POST form submissions are forbidden**`, `ORIGIN` is missing, wrong, or comma-separated. Set a **single** `ORIGIN=https://your-domain-name.com` and restart. Do **not** put `direct.…` in `ORIGIN`.
 
 The admin UI still loads on the public URL; only upload API calls (`upload-init`, `upload-finalize`, buffered `upload`, and the same for videos) use `PUBLIC_UPLOAD_ORIGIN`. Presigned **PUT** URLs for S3/B2/Wasabi already go straight to storage and never pass through Cloudflare.
 
@@ -314,7 +369,7 @@ AUTH_COOKIE_DOMAIN=.your-domain-name.com
 BODY_SIZE_LIMIT=500M
 ```
 
-Restart PM2 after editing env. **`ORIGIN` must be a single URL** — the public site users browse (not `direct.…`, not a comma list). That is what stops **403 Cross-site POST form submissions are forbidden**. **`AUTH_COOKIE_DOMAIN`** uses a leading dot so both hosts share the login cookie.
+Restart PM2 after editing env. `**ORIGIN` must be a single URL** — the public site users browse (not `direct.…`, not a comma list). That is what stops **403 Cross-site POST form submissions are forbidden**. `**AUTH_COOKIE_DOMAIN`** uses a leading dot so both hosts share the login cookie.
 
 **4. Log in again** at `https://your-domain-name.com/login` after setting `AUTH_COOKIE_DOMAIN`, so `auth_token` is issued for `.your-domain-name.com`.
 
@@ -374,7 +429,7 @@ This is the same key as AI tag suggestions. It is not `GOOGLE_MAPS_API_KEY`.
 
 - **Rotate**: Photo edit → 90° CCW/CW/180°. API: `POST /api/admin/photos/:id/rotate` with `{ angle: 90 | -90 | 180 }`.
 - **Regenerate thumbnails**: Per photo or bulk; bulk may use `POST /api/admin/photos/bulk/regenerate-thumbnails-stream` (NDJSON progress).
-- **Sizes** (longest edge, aspect preserved): `micro` 80, `small` 200, `medium` 400, `large` 800, `hero` 1200. Admin and visitor **album grids** request **`large`** via `getPhotoGridUrl` (not the original file). Local storage still prefers the original when variants are missing. Tiles use `object-fit: contain` so the original width/height proportion is kept.
+- **Sizes** (longest edge, aspect preserved): `micro` 80, `small` 200, `medium` 400, `large` 800, `hero` 1200. Admin and visitor **album grids** request `**large`** via `getPhotoGridUrl` (not the original file). Local storage still prefers the original when variants are missing. Tiles use `object-fit: contain` so the original width/height proportion is kept.
 
 ### Manual EXIF overrides
 
@@ -382,7 +437,7 @@ Photo edit "Override EXIF (date/camera)" or bulk "Set Metadata" — merged on sa
 
 ### IPTC/XMP
 
-- Extracted on upload (`exifr`); stored in `iptcXmp`. **Site config → IPTC/XMP Metadata** tab controls display fields in the lightbox.
+- locationExtracted on upload (`exifr`); stored in `iptcXmp`. **Site config → IPTC/XMP Metadata** tab controls display fields in the lightbox.
 - Re-extract updates IPTC/XMP with EXIF.
 
 ### APIs (summary)

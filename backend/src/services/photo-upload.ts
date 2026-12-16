@@ -6,7 +6,14 @@ import { buildPublicUrl, extractStorageServePath } from './storage/storage-serve
 import mongoose, { Types } from 'mongoose'
 import { ThumbnailGenerator } from './thumbnail-generator'
 import { ImageCompressionService } from './image-compression'
-import { createHash } from 'crypto'
+import { createHash, randomUUID } from 'crypto'
+import {
+  isImportableImageFile,
+  mimeTypeForImport,
+  normalizeStorageFolderPath,
+} from '../photos/drive-folder-import'
+import { indexPhotoLocations, parsePhotoLocationsJson, type PhotoLocationEntry } from '../photos/photo-locations-json'
+import { createImportedLocationAssigner } from '../photos/assign-imported-location'
 import * as fs from 'fs/promises'
 import * as path from 'path'
 import { escapeRegex } from '../utils/regex'
@@ -24,7 +31,43 @@ export interface PhotoUploadOptions {
   tags?: string[]
   storageProvider?: string
   replaceIfExists?: boolean // If true, replace existing photo instead of skipping
+  /** Original is already stored. Skip uploading it again; still build thumbnails and the photo document. */
+  alreadyInStorage?: {
+    path: string
+    fileId?: string
+    folderId?: string
+    /** Keep the generated unique filename. The bytes stay at `path` (Drive folder import). */
+    keepGeneratedFilename?: boolean
+  }
 }
+
+export interface DriveImportLocationSummary {
+  fileFound: boolean
+  entries: number
+  created: number
+  assigned: number
+  unmatched: number
+  error?: string
+}
+
+export interface DriveImportJobView {
+  jobId: string
+  status: 'running' | 'completed' | 'failed'
+  progress: number
+  total: number
+  current?: string
+  error?: string
+  report: UploadReport
+  locationSummary?: DriveImportLocationSummary
+}
+
+interface DriveImportJobInternal extends DriveImportJobView {
+  userId: string
+}
+
+export type DriveImportStart =
+  | { ok: true; jobId: string }
+  | { ok: false; status: number; error: string }
 
 export interface PhotoUploadResult {
   success: boolean
@@ -62,6 +105,7 @@ export interface UploadReport {
 export class PhotoUploadService {
   private readonly logger = new Logger(PhotoUploadService.name)
   private static readonly logger = new Logger(PhotoUploadService.name)
+  private readonly driveImportJobs = new Map<string, DriveImportJobInternal>()
   private static readonly THUMBNAIL_WIDTH = 300
   private static readonly THUMBNAIL_HEIGHT = 300
   private static readonly THUMBNAIL_QUALITY = 80
@@ -157,7 +201,7 @@ export class PhotoUploadService {
     }
   }
 
-  private async deleteStoredPhotoFiles(existingPhoto: any): Promise<void> {
+  private async deleteStoredPhotoFiles(existingPhoto: any, keepPath?: string): Promise<void> {
     if (!existingPhoto?.storage?.provider || !existingPhoto.storage.path) return
     const db = mongoose.connection.db
     try {
@@ -176,7 +220,9 @@ export class PhotoUploadService {
         existingPhoto.storage.provider as any,
         replaceCtx,
       )
-      await storageService.deleteFile(existingPhoto.storage.path)
+      if (!keepPath || existingPhoto.storage.path !== keepPath) {
+        await storageService.deleteFile(existingPhoto.storage.path)
+      }
       if (existingPhoto.storage.thumbnails && typeof existingPhoto.storage.thumbnails === 'object') {
         for (const [size, thumbnailUrl] of Object.entries(existingPhoto.storage.thumbnails)) {
           try {
@@ -678,11 +724,15 @@ export class PhotoUploadService {
             `PhotoUploadService: replacing existing photo ${existenceCheck.existingPhoto._id} (${existenceCheck.reason})`,
           )
           existingPhotoId = existenceCheck.existingPhoto._id
-          await this.deleteStoredPhotoFiles(existenceCheck.existingPhoto)
+          await this.deleteStoredPhotoFiles(
+            existenceCheck.existingPhoto,
+            options.alreadyInStorage?.path,
+          )
         } else {
           return {
             success: false,
             skipped: true,
+            photo: existenceCheck.existingPhoto,
             reason: existenceCheck.reason || 'Photo already exists',
             error: existenceCheck.reason || 'Photo already exists'
           }
@@ -795,9 +845,7 @@ export class PhotoUploadService {
       // existing key. In that mode we can't pre-bake EXIF orientation (buffer was
       // consumed by the browser before we got a chance) — thumbnails still bake to
       // orientation 1 and the serve endpoint bakes on read for non-CDN URLs.
-      const alreadyInStorage = (options as any).alreadyInStorage as
-        | { path: string; fileId?: string; folderId?: string }
-        | undefined
+      const alreadyInStorage = options.alreadyInStorage
       let uploadResult: { fileId: string; path: string; folderId?: string; url: string }
       if (alreadyInStorage) {
         // Match the shape of storageService.uploadFile() so downstream code doesn't care.
@@ -813,11 +861,13 @@ export class PhotoUploadService {
             ownerUserId: storageCtx?.ownerUserId,
           }),
         }
-        // Update `filename` to match the key we're already at, so thumbnails
-        // and DB doc reference the same base name.
-        const keyBasename = alreadyInStorage.path.split('/').pop()
-        if (keyBasename) {
-          filename = keyBasename
+        // Presigned uploads use a key whose basename is the stored filename.
+        // Drive folder import keeps a unique filename and leaves the original path as-is.
+        if (!alreadyInStorage.keepGeneratedFilename) {
+          const keyBasename = alreadyInStorage.path.split('/').pop()
+          if (keyBasename) {
+            filename = keyBasename
+          }
         }
         this.logger.debug(
           `PhotoUploadService: skipping original upload, reusing existing key ${alreadyInStorage.path}`,
@@ -1289,6 +1339,280 @@ export class PhotoUploadService {
     }
 
     return report
+  }
+
+  private emptyUploadReport(): UploadReport {
+    return {
+      total: 0,
+      successful: 0,
+      skipped: 0,
+      failed: 0,
+      successes: [],
+      skippedItems: [],
+      failures: [],
+    }
+  }
+
+  private rememberDriveImportJob(job: DriveImportJobInternal): void {
+    this.driveImportJobs.set(job.jobId, job)
+    if (this.driveImportJobs.size <= 40) return
+    const oldest = this.driveImportJobs.keys().next().value
+    if (oldest && oldest !== job.jobId) this.driveImportJobs.delete(oldest)
+  }
+
+  /**
+   * Import photos that are already in a Google Drive folder.
+   * `folderPath` is relative to the Drive root configured in Admin → Storage.
+   * Each image is registered with the same pipeline as an upload (duplicate check,
+   * thumbnails, EXIF, database row). The original file stays in that folder.
+   */
+  async beginDriveFolderImport(options: {
+    folderPath: string
+    albumId: string
+    replaceIfExists?: boolean
+    uploadedBy?: string
+    role?: string
+  }): Promise<DriveImportStart> {
+    const folderPath = normalizeStorageFolderPath(options.folderPath || '')
+    if (!folderPath) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Enter a folder path relative to the Drive root, such as 2024/italy.',
+      }
+    }
+    if (!options.albumId || !ObjectId.isValid(options.albumId)) {
+      return { ok: false, status: 400, error: 'Choose an album before importing photos.' }
+    }
+    if (!options.uploadedBy) {
+      return { ok: false, status: 401, error: 'Authentication required' }
+    }
+
+    const db = mongoose.connection.db
+    if (!db) {
+      return { ok: false, status: 500, error: 'Database connection not established' }
+    }
+
+    const album = await db.collection('albums').findOne({ _id: new ObjectId(options.albumId) })
+    if (!album) {
+      return { ok: false, status: 404, error: 'Album not found' }
+    }
+
+    const createdBy = album.createdBy?.toString?.() ?? (album.createdBy ? String(album.createdBy) : '')
+    if (options.role === 'owner' && createdBy !== options.uploadedBy) {
+      return { ok: false, status: 403, error: 'You can only import photos into albums you created' }
+    }
+
+    const storageProvider = album.storageProvider || 'local'
+    if (storageProvider !== 'google-drive') {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Import from a Drive folder works when this album uses Google Drive storage.',
+      }
+    }
+
+    try {
+      const storageCtx = await resolveOwnerStorageContext(createdBy || undefined)
+      const service = await storageManager.getProvider('google-drive', storageCtx)
+      const exists = await service.folderExists(folderPath)
+      if (!exists) {
+        return {
+          ok: false,
+          status: 400,
+          error: `No folder "${folderPath}" under the Drive root. Check the path, and that Admin → Storage → Google Drive is connected.`,
+        }
+      }
+    } catch (error) {
+      return {
+        ok: false,
+        status: 400,
+        error: error instanceof Error ? error.message : 'Could not read the Drive folder',
+      }
+    }
+
+    await db.collection('albums').updateOne(
+      { _id: album._id },
+      { $set: { importSourcePath: folderPath, updatedAt: new Date() } },
+    )
+
+    const job: DriveImportJobInternal = {
+      jobId: randomUUID(),
+      userId: options.uploadedBy,
+      status: 'running',
+      progress: 0,
+      total: 0,
+      report: this.emptyUploadReport(),
+    }
+    this.rememberDriveImportJob(job)
+    void this.runDriveFolderImport(job, {
+      folderPath,
+      albumId: options.albumId,
+      replaceIfExists: Boolean(options.replaceIfExists),
+      uploadedBy: options.uploadedBy,
+    }).catch((error) => {
+      job.status = 'failed'
+      job.error = error instanceof Error ? error.message : 'Import failed'
+    })
+    return { ok: true, jobId: job.jobId }
+  }
+
+  getDriveFolderImport(jobId: string, userId: string): DriveImportJobView | null {
+    const job = this.driveImportJobs.get(jobId)
+    if (!job || job.userId !== userId) return null
+    return {
+      jobId: job.jobId,
+      status: job.status,
+      progress: job.progress,
+      total: job.total,
+      current: job.current,
+      error: job.error,
+      report: job.report,
+      locationSummary: job.locationSummary,
+    }
+  }
+
+  private async runDriveFolderImport(
+    job: DriveImportJobInternal,
+    options: { folderPath: string; albumId: string; replaceIfExists: boolean; uploadedBy: string },
+  ): Promise<void> {
+    const report = job.report
+    try {
+      const db = mongoose.connection.db
+      if (!db) throw new Error('Database connection not established')
+      const album = await db.collection('albums').findOne({ _id: new ObjectId(options.albumId) })
+      if (!album) throw new Error('Album not found')
+      const createdBy = album.createdBy?.toString?.() ?? (album.createdBy ? String(album.createdBy) : '')
+      const storageCtx = await resolveOwnerStorageContext(createdBy || undefined)
+      const service = await storageManager.getProvider('google-drive', storageCtx)
+      const listAllFiles = (service as { listAllFiles?: (folderPath: string) => Promise<Array<{
+        fileId: string
+        name: string
+        path: string
+        mimeType: string
+        folderId?: string
+      }>> }).listAllFiles
+      if (typeof listAllFiles !== 'function') {
+        throw new Error('This storage provider cannot list a Drive folder')
+      }
+      const listed = await listAllFiles.call(service, options.folderPath)
+      const images = listed.filter((file) => isImportableImageFile(file.name, file.mimeType))
+      job.total = images.length
+      report.total = images.length
+      this.logger.log(
+        `Drive import ${job.jobId}: ${images.length} photo(s) in ${options.folderPath}`,
+      )
+
+      const downloadById = (service as { getFileBufferById?: (fileId: string) => Promise<Buffer | null> }).getFileBufferById
+
+      const locationsFile = listed.find((file) => file.name.toLowerCase() === 'locations.json')
+      let locationsByFile = new Map<string, PhotoLocationEntry>()
+      const locationsApplied = new Set<string>()
+      if (locationsFile) {
+        job.locationSummary = { fileFound: true, entries: 0, created: 0, assigned: 0, unmatched: 0 }
+        try {
+          const raw = typeof downloadById === 'function'
+            ? await downloadById.call(service, locationsFile.fileId)
+            : await service.getFileBuffer(locationsFile.path)
+          if (!raw || raw.length === 0) throw new Error('locations.json is empty')
+          locationsByFile = indexPhotoLocations(parsePhotoLocationsJson(raw.toString('utf8')))
+          job.locationSummary.entries = locationsByFile.size
+        } catch (error) {
+          job.locationSummary.error = error instanceof Error ? error.message : 'Could not read locations.json'
+          locationsByFile = new Map()
+        }
+      }
+      const locationAssigner = locationsByFile.size > 0 && ObjectId.isValid(options.uploadedBy)
+        ? createImportedLocationAssigner(db as any, options.uploadedBy)
+        : null
+      const applyLocation = async (filename: string, photoId: unknown) => {
+        if (!locationAssigner || !job.locationSummary || photoId == null) return
+        const entry = locationsByFile.get(filename.toLowerCase())
+        if (!entry) return
+        const outcome = await locationAssigner.assign(photoId as string, entry)
+        locationsApplied.add(filename.toLowerCase())
+        if (outcome.createdPlace) job.locationSummary.created++
+        if (outcome.assigned) job.locationSummary.assigned++
+      }
+
+      for (const file of images) {
+        job.current = file.name
+        try {
+          const buffer = typeof downloadById === 'function'
+            ? await downloadById.call(service, file.fileId)
+            : await service.getFileBuffer(file.path)
+          if (!buffer || buffer.length === 0) {
+            report.failed++
+            report.failures.push({ filename: file.name, error: 'Could not download the file from Drive' })
+            job.progress++
+            continue
+          }
+          const result = await this.uploadPhoto(
+            buffer,
+            file.name,
+            mimeTypeForImport(file.name, file.mimeType),
+            {
+              albumId: options.albumId,
+              uploadedBy: options.uploadedBy,
+              replaceIfExists: options.replaceIfExists,
+              alreadyInStorage: {
+                path: file.path,
+                fileId: file.fileId,
+                folderId: file.folderId,
+                keepGeneratedFilename: true,
+              },
+            },
+          )
+          if (result.success) {
+            report.successful++
+            report.successes.push({
+              filename: file.name,
+              photoId: result.photo?._id?.toString(),
+              message: 'Imported successfully',
+            })
+            await applyLocation(file.name, result.photo?._id)
+          } else if (result.skipped) {
+            report.skipped++
+            report.skippedItems.push({
+              filename: file.name,
+              reason: result.reason || 'Already exists',
+            })
+            await applyLocation(file.name, result.photo?._id)
+          } else {
+            report.failed++
+            report.failures.push({
+              filename: file.name,
+              error: result.error || 'Import failed',
+            })
+          }
+        } catch (error) {
+          report.failed++
+          report.failures.push({
+            filename: file.name,
+            error: error instanceof Error ? error.message : 'Import failed',
+          })
+        }
+        job.progress++
+      }
+
+      if (job.locationSummary && !job.locationSummary.error) {
+        let unmatched = 0
+        for (const filename of locationsByFile.keys()) {
+          if (!locationsApplied.has(filename)) unmatched++
+        }
+        job.locationSummary.unmatched = unmatched
+      }
+
+      job.current = undefined
+      job.status = 'completed'
+      this.logger.log(
+        `Drive import ${job.jobId} finished: ${report.successful} added, ${report.skipped} skipped, ${report.failed} failed`,
+      )
+    } catch (error) {
+      job.status = 'failed'
+      job.error = error instanceof Error ? error.message : 'Import failed'
+      this.logger.error(`Drive import ${job.jobId} failed: ${job.error}`)
+    }
   }
 
   private async ensurePhotosCollection(db: any): Promise<void> {

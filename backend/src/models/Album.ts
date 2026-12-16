@@ -23,6 +23,8 @@ export interface Album {
   isFeatured: boolean
   storageProvider: 'google-drive' | 'aws-s3' | 'local' | 'backblaze' | 'wasabi'
   storagePath: string
+  /** Drive folder last used by Import from Drive, relative to the Drive root. */
+  importSourcePath?: string
   parentAlbumId?: string
   parentPath?: string
   level: number
@@ -102,6 +104,11 @@ export const AlbumSchema = new Schema<IAlbum>({
     type: String,
     required: true,
     unique: true
+  },
+  importSourcePath: {
+    type: String,
+    trim: true,
+    default: ''
   },
   parentAlbumId: {
     type: Schema.Types.ObjectId,

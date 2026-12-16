@@ -69,6 +69,7 @@
 		/** Async processing state. Absent = 'ready' on legacy docs. */
 		processingStatus?: 'pending' | 'processing' | 'ready' | 'failed';
 		location?: string | { _id: string; name?: string | { en?: string; he?: string } } | null;
+		description?: string | { en?: string; he?: string } | null;
 		exif?: {
 			dateTime?: string | Date;
 			dateTimeOriginal?: string | Date;
@@ -515,6 +516,13 @@
 		if (!loc) return null;
 		if (typeof loc === 'string') return loc || null;
 		return loc._id || null;
+	}
+
+	function photoDescriptionText(photo: Photo): string {
+		const description = photo.description;
+		if (!description) return '';
+		if (typeof description === 'string') return description.trim();
+		return (MultiLangUtils.getTextValue(description, $currentLanguage) || '').trim();
 	}
 
 	function photoLocationLabel(photo: Photo): string | null {
@@ -1464,6 +1472,7 @@
 					{@const isFailed = photo.processingStatus === 'failed'}
 					{@const takenAtLabel = formatPhotoTakenAt(photo)}
 					{@const locationLabel = photoLocationLabel(photo)}
+					{@const landmarkLabel = photoDescriptionText(photo)}
 					{@const tileAspect = photoTileAspectRatio(photo)}
 					<div
 						class="relative z-0 group select-none"
@@ -1617,6 +1626,11 @@
 								</svg>
 								<span class="truncate">{locationLabel || $t('admin.noLocation')}</span>
 							</p>
+							{#if landmarkLabel}
+								<p class="truncate text-[11px] leading-tight text-(--color-surface-600-400)" title={landmarkLabel}>
+									{landmarkLabel}
+								</p>
+							{/if}
 						</div>
 					</div>
 				{/snippet}

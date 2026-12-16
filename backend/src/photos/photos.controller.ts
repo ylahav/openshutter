@@ -8,15 +8,19 @@ import {
   UseInterceptors,
   UploadedFile,
   BadRequestException,
+  HttpException,
+  NotFoundException,
   HttpCode,
   HttpStatus,
   Req,
   Logger,
+  UseGuards,
 } from '@nestjs/common';
 import { Request } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { PhotosService } from './photos.service';
 import { PhotoUploadService } from '../services/photo-upload';
+import { AdminOrOwnerGuard } from '../common/guards/admin-or-owner.guard';
 import { FileUploadInterceptor } from '../common/interceptors/file-upload.interceptor';
 import { AnalyticsEventService } from '../analytics/analytics-event.service';
 import type { MulterIncomingFile } from '../common/types/multer-incoming-file';
@@ -257,6 +261,38 @@ export class PhotosController {
       throw new BadRequestException(result.error || 'Finalize failed');
     }
     return result.photo;
+  }
+
+  @Post('import-from-drive')
+  @UseGuards(AdminOrOwnerGuard)
+  @HttpCode(HttpStatus.OK)
+  async importFromDrive(
+    @Body() body: { folderPath?: string; albumId?: string; replaceIfExists?: boolean },
+    @Req() req: Request,
+  ) {
+    const user = (req as any).user as { id?: string; role?: string } | undefined;
+    const started = await this.photoUploadService.beginDriveFolderImport({
+      folderPath: body?.folderPath || '',
+      albumId: body?.albumId || '',
+      replaceIfExists: Boolean(body?.replaceIfExists),
+      uploadedBy: user?.id,
+      role: user?.role,
+    });
+    if (!started.ok) {
+      throw new HttpException(started.error, started.status);
+    }
+    return { jobId: started.jobId };
+  }
+
+  @Get('import-from-drive/:jobId')
+  @UseGuards(AdminOrOwnerGuard)
+  async importFromDriveStatus(@Param('jobId') jobId: string, @Req() req: Request) {
+    const user = (req as any).user as { id?: string } | undefined;
+    const job = this.photoUploadService.getDriveFolderImport(jobId, user?.id || '');
+    if (!job) {
+      throw new NotFoundException('Import job not found');
+    }
+    return job;
   }
 
   @Post('upload-from-folder')

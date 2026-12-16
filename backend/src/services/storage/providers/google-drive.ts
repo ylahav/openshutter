@@ -1194,6 +1194,62 @@ export class GoogleDriveService implements IStorageService {
     }
   }
 
+  /**
+   * Every file directly in `folderPath` (not subfolders), following Drive page tokens.
+   * `folderPath` is relative to the configured Drive root. Throws if that folder is missing.
+   */
+  async listAllFiles(folderPath: string): Promise<StorageFileInfo[]> {
+    if (!this.config.accessToken || (this.config.tokenExpiry && new Date() >= this.config.tokenExpiry)) {
+      await this.ensureAuth()
+    }
+
+    const parentFolderId = await this.getFolderIdByPath(folderPath)
+    if (!parentFolderId) {
+      throw new StorageOperationError(
+        `Folder not found: ${folderPath}`,
+        this.providerId,
+        'listAllFiles',
+      )
+    }
+
+    const files: StorageFileInfo[] = []
+    let pageToken: string | undefined
+    let pages = 0
+    const prefix = folderPath.replace(/^\/+|\/+$/g, '')
+    do {
+      pages++
+      const listParams: any = {
+        q: `'${parentFolderId}' in parents and mimeType!='application/vnd.google-apps.folder' and trashed=false`,
+        fields: 'nextPageToken,files(id,name,size,mimeType,webViewLink,createdTime,modifiedTime)',
+        pageSize: 1000,
+        pageToken,
+      }
+      if (this.isAppDataStorage()) {
+        listParams.spaces = 'appDataFolder'
+      }
+      const response = await this.driveFiles().list(listParams)
+      for (const file of response.data.files || []) {
+        if (!file?.id || !file?.name) continue
+        files.push({
+          provider: this.providerId,
+          fileId: file.id,
+          name: file.name,
+          path: `${prefix}/${file.name}`.replace(/\/{2,}/g, '/'),
+          size: parseInt(file.size || '0', 10) || 0,
+          mimeType: file.mimeType || 'application/octet-stream',
+          url: file.webViewLink || `https://drive.google.com/file/d/${file.id}/view`,
+          folderId: parentFolderId,
+          metadata: {},
+          createdAt: new Date(file.createdTime),
+          updatedAt: new Date(file.modifiedTime),
+        })
+      }
+      pageToken = response.data.nextPageToken || undefined
+    } while (pageToken && files.length < 10000 && pages < 20)
+
+    return files
+  }
+
   private async getFileIdByPath(filePath: string): Promise<string | null> {
     try {
       this.logger.debug(`GoogleDriveService: Getting file ID for path: ${filePath}`)
@@ -1606,11 +1662,43 @@ export class GoogleDriveService implements IStorageService {
     return `/api/storage/serve/google-drive/${folderPath}`
   }
 
+  async getFileBufferById(fileId: string): Promise<Buffer | null> {
+    try {
+      if (!this.config.accessToken || (this.config.tokenExpiry && new Date() >= this.config.tokenExpiry)) {
+        await this.ensureAuth()
+      }
+
+      const response = await this.driveFiles().get(
+        { fileId, alt: 'media' },
+        { responseType: 'stream' },
+      )
+
+      const chunks: Buffer[] = []
+      const buffer = await new Promise<Buffer>((resolve, reject) => {
+        response.data.on('data', (chunk: Buffer) => {
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk))
+        })
+        response.data.on('end', () => {
+          const downloaded = Buffer.concat(chunks)
+          this.logger.debug(`GoogleDriveService: Downloaded file ${fileId}, size: ${downloaded.length} bytes`)
+          resolve(downloaded)
+        })
+        response.data.on('error', (error: Error) => {
+          this.logger.error('GoogleDriveService: Stream error:', error)
+          reject(error)
+        })
+      })
+      return buffer
+    } catch (error: any) {
+      this.logger.error(`GoogleDriveService: Failed to download file ${fileId}:`, error)
+      return null
+    }
+  }
+
   async getFileBuffer(filePath: string): Promise<Buffer | null> {
     try {
       this.logger.debug(`GoogleDriveService: Getting file buffer for path: ${filePath}`)
-      
-      // Ensure we have a valid access token
+
       if (!this.config.accessToken || (this.config.tokenExpiry && new Date() >= this.config.tokenExpiry)) {
         this.logger.debug('GoogleDriveService: Refreshing access token for getFileBuffer...')
         await this.ensureAuth()
@@ -1623,39 +1711,7 @@ export class GoogleDriveService implements IStorageService {
       }
 
       this.logger.debug(`GoogleDriveService: Found file ID: ${fileId} for path: ${filePath}`)
-
-      // Use alt: 'media' to download file content
-      // The googleapis library returns a stream when alt: 'media' is used
-      const response = await this.driveFiles().get(
-        {
-          fileId: fileId,
-          alt: 'media'
-        },
-        {
-          responseType: 'stream' // Request stream response
-        }
-      )
-
-      // Convert stream to Buffer
-      const chunks: Buffer[] = []
-      const buffer = await new Promise<Buffer>((resolve, reject) => {
-        response.data.on('data', (chunk: Buffer) => {
-          chunks.push(chunk)
-        })
-        
-        response.data.on('end', () => {
-          const buffer = Buffer.concat(chunks)
-          this.logger.debug(`GoogleDriveService: Successfully downloaded file, size: ${buffer.length} bytes`)
-          resolve(buffer)
-        })
-        
-        response.data.on('error', (error: Error) => {
-          this.logger.error('GoogleDriveService: Stream error:', error)
-          reject(error)
-        })
-      })
-      
-      return buffer
+      return await this.getFileBufferById(fileId)
     } catch (error: any) {
       this.logger.error('GoogleDriveService: Failed to get file buffer from Google Drive:', error)
       this.logger.error('GoogleDriveService: Error details:', {

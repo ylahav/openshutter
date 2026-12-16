@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { MultiLangUtils } from '$lib/utils/multiLang';
@@ -48,12 +48,150 @@
 	let replaceIfExists = $state(false); // Option to replace existing files
 	
 	// Folder upload state
-	let uploadMode: 'files' | 'folder' = $state('files');
+	let uploadMode: 'files' | 'folder' | 'drive' = $state('files');
 	let folderInput: HTMLInputElement | null = $state(null);
 	let selectedFolderName = $state('');
 	let folderUploadReport: UploadReport | null = $state(null);
 	let isUploadingFolder = $state(false);
 	let folderError: string | null = $state(null);
+
+	let importFolderPath = $state('');
+	let importFolderFromAlbum = $state(false);
+	let isImporting = $state(false);
+	let importError: string | null = $state(null);
+	let importJob: {
+		jobId: string;
+		status: 'running' | 'completed' | 'failed';
+		progress: number;
+		total: number;
+		current?: string;
+		error?: string;
+		report: UploadReport;
+		locationSummary?: {
+			fileFound: boolean;
+			entries: number;
+			created: number;
+			assigned: number;
+			unmatched: number;
+			error?: string;
+		};
+	} | null = $state(null);
+	let importPollTimer: ReturnType<typeof setTimeout> | null = null;
+	let importPollGeneration = 0;
+
+	function apiErrorMessage(data: unknown, fallback: string): string {
+		if (!data || typeof data !== 'object') return fallback;
+		const record = data as Record<string, unknown>;
+		if (typeof record.message === 'string' && record.message.trim()) return record.message;
+		if (Array.isArray(record.message)) {
+			const joined = record.message.map(String).filter(Boolean).join('; ');
+			if (joined) return joined;
+		}
+		if (typeof record.error === 'string' && record.error.trim() && record.error !== 'Bad Request') {
+			return record.error;
+		}
+		return fallback;
+	}
+
+	function stopImportPoll() {
+		if (importPollTimer) clearTimeout(importPollTimer);
+		importPollTimer = null;
+	}
+
+	async function pollDriveImport(jobId: string, generation: number) {
+		try {
+			const response = await fetch(`/api/photos/import-from-drive/${encodeURIComponent(jobId)}`);
+			const data = await response.json().catch(() => null);
+			if (generation !== importPollGeneration) return;
+			if (!response.ok) {
+				importError = apiErrorMessage(data, 'Could not read import progress');
+				isImporting = false;
+				return;
+			}
+			importJob = data;
+			if (data.status === 'running') {
+				importPollTimer = setTimeout(() => void pollDriveImport(jobId, generation), 1500);
+				return;
+			}
+			isImporting = false;
+			if (data.status === 'failed') {
+				importError = data.error || 'Import failed';
+				adminToast.error({ title: 'Import failed', description: importError });
+				return;
+			}
+			const report = data.report as UploadReport | undefined;
+			if (report && report.total > 0) {
+				const description = `${report.successful} imported, ${report.skipped} skipped, ${report.failed} failed (of ${report.total}).`;
+				if (report.failed > 0 && report.successful === 0) {
+					adminToast.error({ title: 'Import failed', description });
+				} else if (report.failed > 0) {
+					adminToast.info({ title: 'Import finished with issues', description });
+				} else {
+					adminToast.success({ title: 'Import complete', description });
+				}
+			}
+		} catch (err) {
+			logger.error('Drive import poll failed:', err);
+			importError = 'Could not read import progress';
+			isImporting = false;
+		}
+	}
+
+	async function startDriveImport() {
+		if (!albumId) {
+			showError('No Album Selected', 'Open this page from an album, then import photos into it.');
+			return;
+		}
+		const folderPath = importFolderPath.trim();
+		if (!folderPath) {
+			importError = 'Enter a folder path relative to the Drive root.';
+			return;
+		}
+		stopImportPoll();
+		const generation = ++importPollGeneration;
+		isImporting = true;
+		importError = null;
+		importJob = null;
+		try {
+			const response = await fetch('/api/photos/import-from-drive', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					folderPath,
+					albumId,
+					replaceIfExists
+				})
+			});
+			const data = await response.json().catch(() => null);
+			if (!response.ok || !data?.jobId) {
+				importError = apiErrorMessage(data, 'Could not start the import');
+				isImporting = false;
+				return;
+			}
+			importJob = {
+				jobId: data.jobId,
+				status: 'running',
+				progress: 0,
+				total: 0,
+				report: {
+					total: 0,
+					successful: 0,
+					skipped: 0,
+					failed: 0,
+					successes: [],
+					skippedItems: [],
+					failures: []
+				}
+			};
+			void pollDriveImport(data.jobId, generation);
+		} catch (err) {
+			logger.error('Drive import failed to start:', err);
+			importError = handleError(err, 'Could not start the import');
+			isImporting = false;
+		}
+	}
+
+	onDestroy(() => stopImportPoll());
 
 	onMount(() => {
 		albumId = page.url.searchParams.get('albumId');
@@ -81,6 +219,11 @@
 						? name
 						: MultiLangUtils.getTextValue(name, $currentLanguage) || 'Album';
 				albumName = nameText;
+				const savedFolder = typeof album.importSourcePath === 'string' ? album.importSourcePath.trim() : '';
+				if (savedFolder && !importFolderPath.trim()) {
+					importFolderPath = savedFolder;
+					importFolderFromAlbum = true;
+				}
 			}
 		} catch (error) {
 			logger.error('Failed to fetch album name:', error);
@@ -1189,7 +1332,7 @@
 
 		<!-- Upload Mode Tabs -->
 		<div class="mb-6 card preset-outlined-surface-200-800 bg-surface-50-950 p-1">
-			<div class="flex space-x-1">
+			<div class="flex flex-col gap-1 sm:flex-row">
 				<button
 					type="button"
 					onclick={() => (uploadMode = 'files')}
@@ -1207,6 +1350,15 @@
 						: `${adminBtnSecondary} ${adminRingPrimary}`}"
 				>
 					Upload from Folder
+				</button>
+				<button
+					type="button"
+					onclick={() => (uploadMode = 'drive')}
+					class="flex-1 rounded-md px-4 py-2 text-sm font-medium transition-colors {uploadMode === 'drive'
+						? `${adminBtnPrimarySm} ${adminRingPrimary}`
+						: `${adminBtnSecondary} ${adminRingPrimary}`}"
+				>
+					Import from Drive
 				</button>
 			</div>
 		</div>
@@ -1419,6 +1571,150 @@
 							</div>
 						{/if}
 					</div>
+				{/if}
+			</div>
+		{/if}
+
+		{#if uploadMode === 'drive'}
+			<div class="card preset-outlined-surface-200-800 bg-surface-50-950 p-8 mb-8">
+				<h2 class="text-xl font-semibold text-(--color-surface-950-50) mb-4">Import from Drive</h2>
+				<p class="text-sm text-(--color-surface-600-400) mb-6">
+					Put this album’s photos in a folder inside the Google Drive folder from Admin → Storage.
+					Enter that folder’s path relative to the Drive root, for example <span class="font-medium">2024/italy</span>.
+					Import reads each photo in the folder and adds it to this album the same way an upload does: duplicate check, thumbnails, EXIF, and a database record.
+					The original file stays in that Drive folder. Photos in subfolders are not included.
+					If that folder also contains <span class="font-medium">locations.json</span>, each photo is matched by filename.
+					A place that is not already in Locations is added, with its coordinates, and the photo’s location is set to it.
+					The landmark is saved as the photo description when the photo does not already have one.
+				</p>
+				<div class="space-y-4">
+					<div>
+						<label for="driveFolderPath" class="block text-sm font-medium text-(--color-surface-800-200) mb-2">
+							Folder path
+						</label>
+						<input
+							id="driveFolderPath"
+							type="text"
+							bind:value={importFolderPath}
+							disabled={isImporting || !albumId}
+							placeholder="2024/italy"
+							oninput={() => (importFolderFromAlbum = false)}
+							class="w-full rounded-md border border-surface-300-700 bg-surface-50-950 px-3 py-2 text-sm text-(--color-surface-950-50) disabled:opacity-50"
+						/>
+						{#if importFolderFromAlbum}
+							<p class="mt-2 text-xs text-(--color-surface-600-400)">
+								This is the folder used the last time this album was imported.
+							</p>
+						{/if}
+					</div>
+					<button
+						type="button"
+						onclick={() => void startDriveImport()}
+						disabled={isImporting || !albumId || !importFolderPath.trim()}
+						class="{adminBtnPrimarySm} {adminRingPrimary} disabled:opacity-50 disabled:cursor-not-allowed"
+					>
+						{isImporting ? 'Importing…' : 'Import photos'}
+					</button>
+					{#if !albumId}
+						<p class="text-sm text-(--color-surface-600-400)">Open this page from an album before importing.</p>
+					{/if}
+				</div>
+
+				{#if importError}
+					<p class="mt-4 text-sm text-red-700 dark:text-red-300" role="alert">{importError}</p>
+				{/if}
+
+				{#if importJob && (isImporting || importJob.status === 'running')}
+					{@const totalFiles = importJob.total}
+					{@const completedFiles = importJob.progress}
+					{@const overallProgress = totalFiles > 0 ? Math.round((completedFiles / totalFiles) * 100) : 0}
+					<div class="mt-8 border-t border-surface-200-800 pt-6">
+						<h3 class="text-lg font-semibold text-(--color-surface-950-50) mb-4">Import progress</h3>
+						<div class="bg-[color-mix(in_oklab,var(--color-primary-500)_14%,transparent)] border border-[color-mix(in_oklab,var(--color-primary-500)_18%,transparent)] rounded-lg p-6">
+							<p class="text-sm font-medium text-(--color-surface-950-50)">
+								{#if totalFiles === 0}
+									Reading the Drive folder…
+								{:else if importJob.current}
+									Importing {importJob.current} ({completedFiles} of {totalFiles})
+								{:else}
+									Imported {completedFiles} of {totalFiles} photos
+								{/if}
+							</p>
+							<p class="mt-1 text-xs text-(--color-surface-600-400)">Keep this page open until the import finishes.</p>
+							{#if totalFiles > 0}
+								<div class="mt-4 w-full bg-(--color-surface-200-800) rounded-full h-3">
+									<div
+										class="h-3 rounded-full bg-(--color-primary-600) transition-all duration-300"
+										style="width: {overallProgress}%"
+									></div>
+								</div>
+							{/if}
+						</div>
+					</div>
+				{/if}
+
+				{#if importJob && importJob.status !== 'running'}
+					<div class="mt-8 border-t border-surface-200-800 pt-6">
+						{#if importJob.status === 'completed' && importJob.total === 0}
+							<p class="text-sm text-(--color-surface-600-400)">That folder has no photos to import.</p>
+						{:else}
+							<div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
+								<div>
+									<div class="text-sm text-(--color-surface-600-400)">Total</div>
+									<div class="text-2xl font-bold text-(--color-surface-950-50)">{importJob.report.total}</div>
+								</div>
+								<div>
+									<div class="text-sm text-(--color-surface-600-400)">Imported</div>
+									<div class="text-2xl font-bold text-(--color-surface-950-50)">{importJob.report.successful}</div>
+								</div>
+								<div>
+									<div class="text-sm text-(--color-surface-600-400)">Skipped</div>
+									<div class="text-2xl font-bold text-amber-800 dark:text-amber-200">{importJob.report.skipped}</div>
+								</div>
+								<div>
+									<div class="text-sm text-(--color-surface-600-400)">Failed</div>
+									<div class="text-2xl font-bold text-red-700 dark:text-red-300">{importJob.report.failed}</div>
+								</div>
+							</div>
+							{#if importJob.report.skippedItems.length > 0}
+								<div class="mb-4">
+									<h4 class="text-sm font-semibold text-amber-800 dark:text-amber-200 mb-2">Skipped ({importJob.report.skippedItems.length})</h4>
+									<ul class="max-h-48 overflow-y-auto space-y-1 text-sm">
+										{#each importJob.report.skippedItems as item}
+											<li>{item.filename} <span class="text-(--color-surface-600-400)">— {item.reason}</span></li>
+										{/each}
+									</ul>
+								</div>
+							{/if}
+							{#if importJob.report.failures.length > 0}
+								<div class="mb-4">
+									<h4 class="text-sm font-semibold text-red-700 dark:text-red-300 mb-2">Failed ({importJob.report.failures.length})</h4>
+									<ul class="max-h-48 overflow-y-auto space-y-1 text-sm">
+										{#each importJob.report.failures as item}
+											<li>{item.filename} <span class="text-red-700 dark:text-red-300">— {item.error}</span></li>
+										{/each}
+									</ul>
+								</div>
+							{/if}
+						{/if}
+						<div class="mt-6 flex justify-end">
+							<button type="button" onclick={handleFinish} class="{adminBtnPrimarySm} {adminRingPrimary}">
+								{albumId ? 'Go to Album' : 'Go to Photos'}
+							</button>
+						</div>
+					</div>
+				{/if}
+				{#if importJob?.locationSummary?.fileFound}
+					<p class="mt-4 text-sm text-(--color-surface-600-400)" role="status">
+						{#if importJob.locationSummary.error}
+							locations.json could not be read: {importJob.locationSummary.error}
+						{:else}
+							Locations: {importJob.locationSummary.assigned} photos updated, {importJob.locationSummary.created} new places.
+							{#if importJob.locationSummary.unmatched > 0}
+								{importJob.locationSummary.unmatched} rows did not match a photo in this folder.
+							{/if}
+						{/if}
+					</p>
 				{/if}
 			</div>
 		{/if}

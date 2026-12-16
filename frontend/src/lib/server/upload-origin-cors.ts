@@ -3,6 +3,7 @@ const UPLOAD_API_PATHS = [
 	'/api/photos/upload-init',
 	'/api/photos/upload-finalize',
 	'/api/photos/upload-from-folder',
+	'/api/photos/import-from-drive',
 	'/api/videos/upload',
 	'/api/videos/upload-init',
 	'/api/videos/upload-finalize'
