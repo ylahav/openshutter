@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sharedGroupLocation, type GroupLocationNode } from './group-location';
+import { agreedAreaParent, locationForRecognizedPlaces, sharedGroupLocation, type GroupLocationNode } from './group-location';
 
 const tree: GroupLocationNode[] = [
 	{ _id: 'kr', geoLevel: 'country', parentId: null, name: { en: 'South Korea' } },
@@ -49,5 +49,37 @@ describe('shared group location', () => {
 
 	it('does not use the title when no photo confirms a location', () => {
 		expect(sharedGroupLocation([], tree, 'South Korea')).toBeNull();
+	});
+});
+
+describe('location recognized from the photos', () => {
+	it('picks the specific place named in the image result', () => {
+		expect(locationForRecognizedPlaces(['Haeundae Beach, Busan, South Korea'], tree, [])).toBe('haeundae');
+	});
+
+	it('rejects a place outside the country the photos agree on', () => {
+		expect(locationForRecognizedPlaces(['Eiffel Tower'], tree, ['haeundae'])).toBeNull();
+	});
+
+	it('uses the title when the image result also names that place', () => {
+		expect(locationForRecognizedPlaces(['Seoul', 'Haeundae Beach'], tree, [], 'Haeundae')).toBe('haeundae');
+	});
+
+	it('keeps the image result when the title names somewhere else', () => {
+		expect(locationForRecognizedPlaces(['Haeundae Beach'], tree, [], 'Seoul')).toBe('haeundae');
+	});
+});
+
+describe('agreed area parent', () => {
+	it('uses the province the photos share', () => {
+		expect(agreedAreaParent(['haeundae', 'gwangalli'], tree)).toBe('busan-prov');
+	});
+
+	it('uses the country when the provinces differ', () => {
+		expect(agreedAreaParent(['haeundae', 'seoul'], tree)).toBe('kr');
+	});
+
+	it('returns nothing when the photos have no place', () => {
+		expect(agreedAreaParent([], tree)).toBeNull();
 	});
 });

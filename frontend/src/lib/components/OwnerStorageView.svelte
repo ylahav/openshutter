@@ -56,6 +56,11 @@
 		storageRootFolderId: '',
 		storageSharedDriveId: '',
 		storageFolderPrefix: '',
+		gdAuthMethod: 'oauth',
+		gdClientId: '',
+		gdClientSecret: '',
+		gdRefreshToken: '',
+		gdStorageType: 'visible',
 		gdFolderId: '',
 		gdServiceAccountJson: '',
 		wasabiEndpoint: '',
@@ -76,6 +81,8 @@
 		localBasePath: ''
 	});
 
+	let oauthWindow = $state<Window | null>(null);
+
 	const STORAGE_FORM_PROVIDER_IDS = new Set([
 		'google-drive',
 		'wasabi',
@@ -88,8 +95,6 @@
 	let dedicatedRawJson = $state<Record<string, string>>({});
 
 	let googleDriveMessage = $state<{ type: 'success' | 'error'; text: string } | null>(null);
-	/** Saved config still uses an OAuth refresh token. It stays until a JSON key is saved. */
-	let googleDriveLegacyOAuth = $state(false);
 	let loadedGoogleDrive = $state<Record<string, unknown> | null>(null);
 
 	let googleDriveLiveOk = $state<boolean | null>(null);
@@ -157,14 +162,21 @@
 	const activeOption = $derived(storageOptions.find((o) => o.id === activeTab) || storageOptions[0]);
 
 	const googleDriveOwnerConfigured = $derived(
-		!!(formData.gdServiceAccountJson?.trim() && formData.gdFolderId?.trim())
+		formData.gdAuthMethod === 'service_account'
+			? !!(formData.gdServiceAccountJson?.trim() && formData.gdFolderId?.trim())
+			: !!(formData.gdClientId?.trim() && formData.gdClientSecret?.trim() && formData.gdRefreshToken?.trim())
 	);
 
 	function applyGoogleDriveFormFromConfig(c: Record<string, unknown>) {
 		loadedGoogleDrive = c;
 		const method = String(c.authMethod ?? '');
 		const refresh = typeof c.refreshToken === 'string' ? c.refreshToken.trim() : '';
-		googleDriveLegacyOAuth = method !== 'service_account' && refresh.length > 0;
+		formData.gdAuthMethod =
+			method === 'service_account' ? 'service_account' : refresh || method === 'oauth' ? 'oauth' : method || 'oauth';
+		formData.gdClientId = String(c.clientId ?? '');
+		formData.gdClientSecret = String(c.clientSecret ?? '');
+		formData.gdRefreshToken = refresh;
+		formData.gdStorageType = String(c.storageType ?? 'visible');
 		formData.gdFolderId = String(c.folderId ?? '');
 		formData.gdServiceAccountJson = String(
 			typeof c.serviceAccountJson === 'string' ? c.serviceAccountJson : '',
@@ -444,6 +456,7 @@
 	}
 
 	onMount(async () => {
+		setupGoogleOAuthListener();
 		try {
 			await fetchProfile();
 			dedicatedMode = !isSiteAdmin && profile?.useDedicatedStorage === true;
@@ -461,11 +474,120 @@
 		}
 	});
 
+	function setupGoogleOAuthListener() {
+		if (typeof window === 'undefined') return;
+		window.addEventListener('message', async (event: MessageEvent) => {
+			if (event.origin !== window.location.origin) return;
+			if (event.data?.type === 'GOOGLE_OAUTH_CODE') {
+				const code = event.data.code as string | undefined;
+				if (code) await handleGoogleOAuthCode(code);
+			} else if (event.data?.type === 'GOOGLE_OAUTH_ERROR') {
+				googleDriveMessage = { type: 'error', text: String(event.data.error || 'Authorization failed') };
+				if (oauthWindow && !oauthWindow.closed) oauthWindow.close();
+			}
+		});
+	}
+
+	function buildGoogleAuthUrl(): string {
+		const clientId = formData.gdClientId?.trim();
+		const redirectUri = `${window.location.origin}/api/auth/google/callback`;
+		const storageType = formData.gdStorageType || 'visible';
+		const scope =
+			storageType === 'visible'
+				? 'https://www.googleapis.com/auth/drive'
+				: 'https://www.googleapis.com/auth/drive.appdata';
+		return `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(clientId || '')}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=${encodeURIComponent(scope)}&access_type=offline&prompt=consent`;
+	}
+
+	async function startGoogleOAuth() {
+		googleDriveMessage = null;
+		const clientId = formData.gdClientId?.trim();
+		const clientSecret = formData.gdClientSecret?.trim();
+		if (!clientId || !clientSecret) {
+			googleDriveMessage = {
+				type: 'error',
+				text: 'Enter Client ID and Client Secret, save the configuration, then connect your Google account.'
+			};
+			return;
+		}
+		const authUrl = buildGoogleAuthUrl();
+		oauthWindow = window.open(authUrl, 'google-drive-oauth', 'width=600,height=700,scrollbars=yes,resizable=yes');
+		if (!oauthWindow) {
+			googleDriveMessage = { type: 'error', text: 'Popup blocked. Allow popups for this site and try again.' };
+			return;
+		}
+		googleDriveMessage = {
+			type: 'success',
+			text: 'Authorization window opened. Sign in with the Google account that owns your Drive storage.'
+		};
+	}
+
+	async function handleGoogleOAuthCode(code: string) {
+		googleDriveMessage = null;
+		const clientId = formData.gdClientId?.trim();
+		const clientSecret = formData.gdClientSecret?.trim();
+		if (!clientId || !clientSecret) {
+			googleDriveMessage = { type: 'error', text: 'Client ID / Secret are missing. Save them and try again.' };
+			return;
+		}
+		const redirectUri = `${window.location.origin}/api/auth/google/callback`;
+		try {
+			const tokenResponse = await fetch('/api/auth/google/token', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ code, clientId, clientSecret, redirectUri })
+			});
+			const tokenData = await tokenResponse.json().catch(() => ({}));
+			if (!tokenResponse.ok || !tokenData?.success || !tokenData?.refreshToken) {
+				throw new Error(tokenData?.error || 'Failed to exchange code for tokens.');
+			}
+			formData.gdAuthMethod = 'oauth';
+			formData.gdRefreshToken = tokenData.refreshToken;
+			if (isSiteAdmin) {
+				await saveSiteAdminProvider('google-drive');
+				await pingGoogleDriveAdminTest();
+			} else if (dedicatedMode) {
+				await saveDedicatedProvider('google-drive');
+			} else if (profile && profile.storageConfig?.useAdminConfig !== true) {
+				const storageConfig = buildStorageConfig();
+				const response = await fetch('/api/auth/profile', {
+					method: 'PUT',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ storageConfig })
+				});
+				if (!response.ok) await handleApiErrorResponse(response);
+				const result = await response.json();
+				profile = (result.user || result) as UserProfile;
+			}
+			googleDriveMessage = {
+				type: 'success',
+				text: 'Google account connected. Uploads will use that account’s Drive storage.'
+			};
+		} catch (err) {
+			googleDriveMessage = {
+				type: 'error',
+				text: err instanceof Error ? err.message : 'Failed to complete Google authorization.'
+			};
+		} finally {
+			if (oauthWindow && !oauthWindow.closed) oauthWindow.close();
+			oauthWindow = null;
+		}
+	}
+
 	function googleDriveFormProblem(): string | null {
+		if (formData.gdAuthMethod === 'oauth') {
+			if (!formData.gdClientId?.trim() || !formData.gdClientSecret?.trim()) {
+				return 'Client ID and Client Secret are required for My Drive (OAuth).';
+			}
+			if (!formData.gdRefreshToken?.trim()) {
+				return 'Connect your Google account (Renew Token) so uploads can use your Drive storage.';
+			}
+			return null;
+		}
 		const json = formData.gdServiceAccountJson?.trim() ?? '';
 		const folderId = formData.gdFolderId?.trim() ?? '';
 		if (!json || !folderId) {
-			return 'Service account JSON and Folder ID are required. An empty key is not saved.';
+			return 'Service account JSON and Folder ID are required. Use a Workspace shared drive for uploads.';
 		}
 		let parsed: { client_email?: unknown; private_key?: unknown };
 		try {
@@ -481,11 +603,27 @@
 	}
 
 	function buildGoogleDedicatedConfig(): Record<string, unknown> {
-		return {
-			authMethod: 'service_account',
-			serviceAccountJson: formData.gdServiceAccountJson?.trim() || undefined,
-			folderId: formData.gdFolderId?.trim() || undefined,
+		if (formData.gdAuthMethod === 'service_account') {
+			return {
+				authMethod: 'service_account',
+				serviceAccountJson: formData.gdServiceAccountJson?.trim() || undefined,
+				folderId: formData.gdFolderId?.trim() || undefined,
+			};
+		}
+		const cfg: Record<string, unknown> = {
+			authMethod: 'oauth',
+			clientId: formData.gdClientId?.trim() || undefined,
+			clientSecret: formData.gdClientSecret?.trim() || undefined,
+			refreshToken: formData.gdRefreshToken?.trim() || undefined,
+			storageType: formData.gdStorageType || 'visible',
 		};
+		if (formData.gdStorageType === 'visible') {
+			cfg.folderId = formData.gdFolderId?.trim() || undefined;
+		}
+		if (formData.storageRootFolderId?.trim()) cfg.rootFolderId = formData.storageRootFolderId.trim();
+		if (formData.storageSharedDriveId?.trim()) cfg.sharedDriveId = formData.storageSharedDriveId.trim();
+		if (formData.storageFolderPrefix?.trim()) cfg.folderPrefix = formData.storageFolderPrefix.trim();
+		return cfg;
 	}
 
 	function buildDedicatedUpsert(providerId: string): { config: Record<string, unknown>; isEnabled: boolean } {
@@ -627,19 +765,9 @@
 	}
 
 	function buildGoogleProfileConfig(): Record<string, unknown> {
-		const json = formData.gdServiceAccountJson?.trim();
-		const folderId = formData.gdFolderId?.trim();
-		if (json && folderId) {
-			return {
-				...(loadedGoogleDrive ?? {}),
-				authMethod: 'service_account',
-				serviceAccountJson: json,
-				folderId,
-			};
-		}
-		return loadedGoogleDrive ?? {
-			authMethod: 'service_account',
-			folderId: folderId || undefined,
+		return {
+			...(loadedGoogleDrive ?? {}),
+			...buildGoogleDedicatedConfig(),
 		};
 	}
 
@@ -719,7 +847,6 @@
 			const result = await response.json();
 			profile = (result.user || result) as UserProfile;
 			if (providerId === 'google-drive') {
-				googleDriveLegacyOAuth = false;
 				loadedGoogleDrive = buildGoogleProfileConfig();
 			}
 			success = 'Storage settings saved.';
@@ -887,7 +1014,7 @@
 											? $t('owner.storageGoogleDedicatedHint')
 											: isSiteAdmin
 												? $t('admin.configureStorageProviders')
-												: 'Paste a service account JSON key and the Drive folder ID. Data is stored in your account only.'}
+												: 'Connect your Google account to use personal My Drive storage, or a service account for a Workspace shared drive.'}
 									</p>
 								</div>
 								<div class="shrink-0 text-sm font-medium" aria-live="polite">
@@ -912,37 +1039,126 @@
 							{/if}
 
 							<form onsubmit={(e) => handleSubmit(e, 'google-drive')} class="space-y-4">
-								{#if googleDriveLegacyOAuth}
-									<div class="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-										This connection still uses a saved OAuth token. That token stays in place until you save a service account JSON key and folder ID.
-									</div>
-								{/if}
 								<div>
-									<label for="owner-gd-sa-json" class="block text-sm font-medium text-gray-700 mb-2">Service account JSON</label>
-									<textarea
-										id="owner-gd-sa-json"
-										rows="8"
-										bind:value={formData.gdServiceAccountJson}
-										class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 font-mono text-sm"
-										placeholder='Paste the full service account key JSON. It must include "client_email" and "private_key".'
-									></textarea>
-									<p class="mt-1 text-xs text-gray-500">
-										Google Cloud Console → IAM &amp; Admin → Service Accounts → your account → Keys → Add key → Create new key → JSON.
-									</p>
-								</div>
-								<div>
-									<label for="owner-gd-sa-folder-id" class="block text-sm font-medium text-gray-700 mb-2">Folder ID <span class="text-red-600">*</span></label>
-									<input
-										id="owner-gd-sa-folder-id"
-										type="text"
-										bind:value={formData.gdFolderId}
-										placeholder="e.g. 1ABC123xyz"
+									<label for="owner-gd-auth-method" class="block text-sm font-medium text-gray-700 mb-2">Auth method</label>
+									<select
+										id="owner-gd-auth-method"
+										bind:value={formData.gdAuthMethod}
 										class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
-									/>
+									>
+										<option value="oauth">My Drive (Google account / OAuth)</option>
+										<option value="service_account">Service account (Workspace shared drive)</option>
+									</select>
 									<p class="mt-1 text-xs text-gray-500">
-										Share the folder with the service account email as Editor. The folder ID is the last part of drive.google.com/drive/folders/<strong>FOLDER_ID</strong>. A personal My Drive folder cannot hold uploads (<code>storageQuotaExceeded</code>). A Workspace shared drive can.
+										Personal Gmail and paid Drive storage need <strong>My Drive (OAuth)</strong>. A service account cannot use that storage.
 									</p>
 								</div>
+
+								{#if formData.gdAuthMethod === 'service_account'}
+									<div>
+										<label for="owner-gd-sa-json" class="block text-sm font-medium text-gray-700 mb-2">Service account JSON</label>
+										<textarea
+											id="owner-gd-sa-json"
+											rows="8"
+											bind:value={formData.gdServiceAccountJson}
+											class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500 font-mono text-sm"
+											placeholder='Paste the full service account key JSON. It must include "client_email" and "private_key".'
+										></textarea>
+										<p class="mt-1 text-xs text-gray-500">
+											Google Cloud Console → IAM &amp; Admin → Service Accounts → your account → Keys → Add key → Create new key → JSON.
+										</p>
+									</div>
+									<div>
+										<label for="owner-gd-sa-folder-id" class="block text-sm font-medium text-gray-700 mb-2">Folder ID <span class="text-red-600">*</span></label>
+										<input
+											id="owner-gd-sa-folder-id"
+											type="text"
+											bind:value={formData.gdFolderId}
+											placeholder="e.g. 1ABC123xyz"
+											class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
+										/>
+										<p class="mt-1 text-xs text-gray-500">
+											Use a folder inside a Workspace <strong>shared drive</strong>. Add the service account as Content manager. Personal My Drive folders refuse uploads.
+										</p>
+									</div>
+								{:else}
+									<div>
+										<label for="owner-gd-client-id" class="block text-sm font-medium text-gray-700 mb-2">Client ID</label>
+										<input
+											id="owner-gd-client-id"
+											type="text"
+											bind:value={formData.gdClientId}
+											placeholder="Google OAuth Client ID"
+											class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
+										/>
+									</div>
+									<div>
+										<label for="owner-gd-client-secret" class="block text-sm font-medium text-gray-700 mb-2">Client Secret</label>
+										<input
+											id="owner-gd-client-secret"
+											type="password"
+											bind:value={formData.gdClientSecret}
+											placeholder="Google OAuth Client Secret"
+											class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
+										/>
+									</div>
+									<div>
+										<label for="owner-gd-refresh-token" class="block text-sm font-medium text-gray-700 mb-2">Refresh Token</label>
+										<div class="flex gap-3">
+											<input
+												id="owner-gd-refresh-token"
+												type="password"
+												autocomplete="new-password"
+												bind:value={formData.gdRefreshToken}
+												placeholder="Saved after you connect your Google account"
+												class="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
+											/>
+											<button
+												type="button"
+												onclick={startGoogleOAuth}
+												class="shrink-0 px-3 py-2 border border-gray-300 bg-white text-gray-800 rounded-md hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-green-500"
+											>
+												Connect Google account
+											</button>
+										</div>
+										<p class="mt-1 text-xs text-gray-500">
+											Save Client ID and Secret first, then connect with the Google account that has your paid Drive storage.
+										</p>
+									</div>
+									<div>
+										<label for="owner-gd-storage-type" class="block text-sm font-medium text-gray-700 mb-2">Storage Type</label>
+										<select
+											id="owner-gd-storage-type"
+											bind:value={formData.gdStorageType}
+											class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
+										>
+											<option value="visible">Visible in My Drive</option>
+											<option value="appdata">Hidden (AppData folder)</option>
+										</select>
+										<p class="mt-1 text-xs text-gray-500">
+											{#if formData.gdStorageType === 'appdata'}
+												Files stay in a hidden AppData folder for this app.
+											{:else}
+												Files appear in your Google Drive (uses your paid storage).
+											{/if}
+										</p>
+									</div>
+									{#if formData.gdStorageType === 'visible'}
+										<div>
+											<label for="owner-gd-folder-id" class="block text-sm font-medium text-gray-700 mb-2">Folder ID (optional)</label>
+											<input
+												id="owner-gd-folder-id"
+												type="text"
+												bind:value={formData.gdFolderId}
+												placeholder="Leave empty for My Drive root, or paste y-gallery folder ID"
+												class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
+											/>
+											<p class="mt-1 text-xs text-gray-500">
+												Paste the <strong>y-gallery</strong> folder ID to keep using that folder in My Drive.
+											</p>
+										</div>
+									{/if}
+								{/if}
 
 								<div class="flex flex-wrap items-center gap-3 pt-2">
 									<button

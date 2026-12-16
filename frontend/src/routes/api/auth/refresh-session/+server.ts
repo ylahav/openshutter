@@ -4,6 +4,7 @@ import type { RequestHandler } from './$types';
 import { SignJWT } from 'jose';
 import { backendGet, parseBackendResponse } from '$lib/utils/backend-api';
 import { logger } from '$lib/utils/logger';
+import { authCookieSetOptions } from '$lib/server/auth-cookie';
 
 const JWT_TTL = 60 * 60 * 24 * 7; // 7 days
 
@@ -46,13 +47,9 @@ export const POST: RequestHandler = async ({ locals, cookies }) => {
 			.setExpirationTime(`${JWT_TTL}s`)
 			.sign(JWT_SECRET);
 
-		const isProduction = process.env.NODE_ENV === 'production';
 		cookies.set('auth_token', jwt, {
-			httpOnly: true,
-			secure: isProduction,
-			path: '/',
-			maxAge: JWT_TTL,
-			sameSite: 'lax',
+			...authCookieSetOptions(JWT_TTL),
+			secure: process.env.NODE_ENV === 'production'
 		});
 
 		return json({ success: true, user });

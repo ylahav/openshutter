@@ -79,7 +79,7 @@ Upload all photos from a local folder on your computer in a single operation.
   "skippedItems": [
     {
       "filename": "photo2.jpg",
-      "reason": "Photo with same hash already exists"
+      "reason": "Photo with same hash already exists (photoId=507f1f77bcf86cd799439012, albumId=507f1f77bcf86cd799439099)"
     }
   ],
   "failures": [
@@ -99,7 +99,7 @@ OpenShutter automatically detects duplicate photos using multiple methods:
 
 Duplicate detection is **per album** and keyed on **original filename** (basename, case-insensitive).
 
-- **Identical bytes** (same SHA-256 hash) → skipped
+- **Identical bytes** (same SHA-256 hash) → skipped. The reason names the existing `photoId` and `albumId`.
 - **New version** (same name, different hash — e.g. re-exported from RAW) → **overwrites** the existing photo. Title, tags, people, location, and album grouping are kept; file, EXIF, thumbnails, and face boxes are replaced.
 
 The same filename in a different album is not a duplicate.
@@ -123,7 +123,7 @@ Both upload methods provide detailed reports with:
 
 #### Skipped Files
 - Filename
-- Reason for skipping (e.g., "Photo already exists", "Photo with same hash already exists")
+- Reason for skipping (identical bytes include `photoId` and `albumId`)
 
 #### Failed Uploads
 - Filename
@@ -216,7 +216,7 @@ Both upload methods provide detailed reports with:
 ### Some Photos Skipped Unexpectedly
 - Check the upload report for specific reasons
 - Verify hash calculation is working correctly
-- Check if photos exist in the database with same hash
+- Check if photos exist in the database with the same hash. The skip reason includes that photo’s `photoId` and `albumId`.
 
 ## Security Considerations
 
@@ -249,6 +249,97 @@ Configure limits at **three** levels:
 
 - **"Content-length … exceeds limit of 524288 bytes"** — Raise SvelteKit `BODY_SIZE_LIMIT`.
 - **413 from nginx** — Raise `client_max_body_size`.
+- **Raw HTML starting with `<!DOCTYPE html>` (often `no-js ie6 oldie`)** — This is usually a **CDN or reverse-proxy error page** (e.g. Cloudflare **524** timeout or **502**), not Google Drive or storage JSON. Each photo upload waits for the server to process the file and push to storage (slow on **Google Drive**). Too many parallel uploads can trip connection limits or timeouts even when some files succeed. Upload in **smaller batches** (the admin UI limits parallel uploads and retries transient CDN errors). Prefer **routing uploads around Cloudflare** (below) instead of raising CDN timeouts.
+
+### Bypass Cloudflare for uploads
+
+Cloudflare cannot disable its proxy per URL path on the same hostname. Long **buffered** uploads (`POST /api/photos/upload`, used for **Google Drive** and **local** storage) should hit your origin on a **separate DNS record with proxying off** (grey cloud).
+
+1. **DNS** — e.g. `direct.your-domain-name.com` → same server IP as the public site, **DNS only** (not proxied).
+2. **Nginx** — Add `direct.your-domain-name.com` to `server_name` on the same SvelteKit `proxy_pass` block (see comments in [`nginx-openshutter.conf`](./nginx-openshutter.conf)).
+3. **Frontend env** (PM2 / `env.production`):
+   - `ORIGIN=https://your-domain-name.com` — **one URL only** (adapter-node rejects comma-separated `ORIGIN`). This makes SvelteKit treat requests as that origin so CSRF accepts uploads from the public site to `direct.…`.
+   - `PUBLIC_UPLOAD_ORIGIN=https://direct.your-domain-name.com`
+   - `AUTH_COOKIE_DOMAIN=.your-domain-name.com` (share `auth_token` between public and direct hosts)
+   - Optional: `UPLOAD_CORS_ORIGINS=https://your-domain-name.com,https://www.your-domain-name.com` if you need www
+4. **Restart** the SvelteKit process after changing env (CSRF for this setup is fixed by runtime `ORIGIN`, not only by rebuild).
+5. **Log in again** after changing `AUTH_COOKIE_DOMAIN` so the session cookie is set on the parent domain.
+
+If uploads fail with **`Cross-site POST form submissions are forbidden`**, `ORIGIN` is missing, wrong, or comma-separated. Set a **single** `ORIGIN=https://your-domain-name.com` and restart. Do **not** put `direct.…` in `ORIGIN`.
+
+The admin UI still loads on the public URL; only upload API calls (`upload-init`, `upload-finalize`, buffered `upload`, and the same for videos) use `PUBLIC_UPLOAD_ORIGIN`. Presigned **PUT** URLs for S3/B2/Wasabi already go straight to storage and never pass through Cloudflare.
+
+#### Walkthrough (site on `https://your-domain-name.com` behind Cloudflare)
+
+Substitute your real domain everywhere you see `your-domain-name.com`.
+
+**Goal:** You keep browsing admin on `https://your-domain-name.com` (orange cloud / proxied). Upload XHRs go to `https://direct.your-domain-name.com` (grey cloud / DNS only) → nginx on your VPS → SvelteKit, with no Cloudflare in the middle.
+
+**1. Cloudflare DNS** (dashboard → your zone → DNS → Records)
+
+| Type | Name   | Content              | Proxy status |
+|------|--------|----------------------|--------------|
+| A    | `your-domain-name.com` | (often CF proxy IPs) | Proxied (orange) — leave as-is |
+| A    | `direct`    | **your VPS public IPv4** | **DNS only (grey cloud)** |
+
+Important:
+
+- The `direct` record must point at the **real server IP**, not a Cloudflare proxy IP. If you only have a proxied apex A record, find the origin IP in your hoster panel or on the server: `curl -4 ifconfig.me`.
+- Do **not** CNAME `direct` → `your-domain-name.com` when the apex is proxied — that can still route through Cloudflare. Use an **A** (or **AAAA**) to the origin.
+- TTL can stay Auto; grey-cloud changes apply within minutes.
+
+**2. TLS certificate on the server**
+
+Browsers will call `https://direct.your-domain-name.com`. Nginx needs a cert that includes that name.
+
+```bash
+# If you use Certbot on the same box as nginx (adjust -d names to your site):
+sudo certbot certonly --nginx -d your-domain-name.com -d www.your-domain-name.com -d direct.your-domain-name.com
+# Or expand an existing cert:
+sudo certbot certonly --nginx --expand -d your-domain-name.com -d direct.your-domain-name.com
+```
+
+In the **HTTPS** `server { }` block for OpenShutter, add `direct.your-domain-name.com` to `server_name` next to `your-domain-name.com` (same `proxy_pass` to SvelteKit, same upload limits as in [`nginx-openshutter.conf`](./nginx-openshutter.conf)). Then:
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+**3. Frontend environment** (e.g. `frontend/.env.production` or PM2 env for your SvelteKit process)
+
+```env
+ORIGIN=https://your-domain-name.com
+PUBLIC_UPLOAD_ORIGIN=https://direct.your-domain-name.com
+AUTH_COOKIE_DOMAIN=.your-domain-name.com
+BODY_SIZE_LIMIT=500M
+```
+
+Restart PM2 after editing env. **`ORIGIN` must be a single URL** — the public site users browse (not `direct.…`, not a comma list). That is what stops **403 Cross-site POST form submissions are forbidden**. **`AUTH_COOKIE_DOMAIN`** uses a leading dot so both hosts share the login cookie.
+
+**4. Log in again** at `https://your-domain-name.com/login` after setting `AUTH_COOKIE_DOMAIN`, so `auth_token` is issued for `.your-domain-name.com`.
+
+**5. Verify**
+
+```bash
+# From your laptop — should NOT show cf-ray in response headers (no Cloudflare):
+curl -sI https://direct.your-domain-name.com/api/photos/upload-init | head
+```
+
+In the browser on `https://your-domain-name.com/admin/photos/upload`, open DevTools → Network, upload one photo (Google Drive / buffered path). You should see:
+
+- `POST https://direct.your-domain-name.com/api/photos/upload` (or `upload-init` / `upload-finalize` for presigned storage)
+- Status 200 (or JSON error from your app, not HTML `<!DOCTYPE`)
+
+If upload returns **401**, the cookie is not shared — recheck `AUTH_COOKIE_DOMAIN` and log in again. If **CORS** errors appear, add `https://your-domain-name.com` to `ORIGIN` and ensure the deployed build includes the upload CORS hook (`hooks.server.ts`).
+
+**6. Security note**
+
+A grey-cloud hostname exposes your **origin IP** in public DNS (standard tradeoff for bypassing the CDN). Only upload API traffic needs `direct.your-domain-name.com`; you do not need to link it on the public site. Keep firewall/nginx limited to 443 (and 22 from your IP) as today.
+
+**7. What does *not* change**
+
+- Visitor pages and most admin API calls still use `https://your-domain-name.com` through Cloudflare.
+- A separate CDN hostname (e.g. `cdn.your-domain-name.com` for storage reads) is unchanged; this is only for **uploading** through your app server.
 
 ---
 

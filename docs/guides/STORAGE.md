@@ -79,15 +79,12 @@ The owner dashboard shows **Storage management** when dedicated storage is enabl
 
 #### Google Drive
 
-Connect with a **service account JSON key** and a **folder ID**. Admin → Storage → Google Drive has those two fields. Save, then **Test connection**. There is no OAuth redirect and no refresh token.
+Choose an auth method in **Admin → Storage → Google Drive**:
 
-1. Enable the Google Drive API in Google Cloud Console.
-2. Create a service account and download a JSON key (`client_email` and `private_key`).
-3. Share a Drive folder with that service account email as **Editor**, and paste the folder ID.
+- **My Drive (OAuth):** Client ID, Client Secret, then **Connect Google account**. Uploads use that Google account’s storage (including paid Google One). Use this for personal Gmail.
+- **Service account:** JSON key + folder ID inside a **Workspace shared drive**. A personal My Drive folder shared with the service account can create empty folders and still refuse photo uploads (`storageQuotaExceeded`).
 
-**Personal My Drive:** a service account cannot store uploaded files in a personal Drive folder, even one you shared. Google returns `storageQuotaExceeded`. Use a **Google Workspace shared drive**, add the service account as **Content manager**, and set **Folder ID** to a folder inside that shared drive. See [`GOOGLE_DRIVE.md`](./GOOGLE_DRIVE.md).
-
-A config that already stores an OAuth refresh token keeps serving files until a JSON key is saved. The form shows a note and does not clear that token when the key field is empty.
+See [`GOOGLE_DRIVE.md`](./GOOGLE_DRIVE.md).
 
 #### Google Drive folder tree (View Tree)
 
@@ -108,11 +105,11 @@ A config that already stores an OAuth refresh token keeps serving files until a 
 
 See also [`GOOGLE_DRIVE.md`](./GOOGLE_DRIVE.md) and nginx notes in [`SERVER_DEPLOYMENT.md`](./SERVER_DEPLOYMENT.md).
 
-### Saved OAuth token
+### Expired OAuth token
 
-If photos fail because an older Google Drive refresh token is invalid, admins see a notification banner. **Open storage settings** goes to **Admin → Storage → Google Drive**, where you paste a service account JSON key and folder ID. There is no OAuth popup.
+If photos fail because a Google Drive refresh token is invalid, admins see a notification banner. **Open storage settings** goes to **Admin → Storage → Google Drive**. Reconnect with **Connect Google account**, or switch to a service account on a Workspace shared drive.
 
-Visitors see broken images until that key is saved. Only admins and owners see the banner.
+Visitors see broken images until the connection is fixed. Only admins and owners see the banner.
 
 #### Amazon S3
 - **Access Key ID**: AWS access key ID

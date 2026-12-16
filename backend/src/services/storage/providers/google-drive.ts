@@ -227,7 +227,9 @@ export class GoogleDriveService implements IStorageService {
   private async _doRefresh(): Promise<void> {
     try {
       if (!this.config.refreshToken) {
-        throw new Error('Refresh token is missing')
+        throw new Error(
+          'No refresh token is set. Admin → Storage → Google Drive → My Drive (OAuth) → Connect Google account, then Save.'
+        )
       }
 
       // Check if we recently got an invalid_grant error - throttle retries to prevent endless loops
@@ -490,14 +492,20 @@ export class GoogleDriveService implements IStorageService {
           errorDetails.authError = true
         }
       }
+      if (
+        /no refresh token is set|refresh token is missing/i.test(errorMessage) &&
+        !errorDetails.authError
+      ) {
+        errorMessage =
+          'Authentication failed: No refresh token is set. Admin → Storage → Google Drive → Auth method My Drive (OAuth) → enter Client ID/Secret → Connect Google account → Save.'
+        errorDetails.authError = true
+      }
       // Check for other authentication errors in error message
       if (errorMessage.includes('invalid_grant') || errorMessage.includes('invalid_token') || errorMessage.includes('unauthorized')) {
         if (!errorDetails.authError) {
           // Avoid double-wrapping if already prefixed with "Authentication failed"
           if (!errorMessage.startsWith('Authentication failed:')) {
-            errorMessage = `Authentication failed: ${errorMessage}. Save a service account JSON key and folder ID in Admin → Storage → Google Drive.`
-          } else if (!errorMessage.includes('service account JSON')) {
-            errorMessage = `${errorMessage} Save a service account JSON key and folder ID in Admin → Storage → Google Drive.`
+            errorMessage = `Authentication failed: ${errorMessage}. Re-connect Google Drive under Admin → Storage (OAuth Connect, or save a service account JSON for Workspace).`
           }
           errorDetails.authError = true
         }

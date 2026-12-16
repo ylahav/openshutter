@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { samplePhotoIds, votePlaces, type PlaceHit } from './find-place.ts';
+import { placesFromVision, samplePhotoIds, votePlaces, type PlaceHit } from './find-place.ts';
 
 describe('samplePhotoIds', () => {
 	it('keeps a short selection', () => {
@@ -29,5 +29,31 @@ describe('votePlaces', () => {
 	it('drops generic web labels', () => {
 		const ranked = votePlaces([[{ name: 'City', score: 0.6, source: 'web' }]]);
 		assert.equal(ranked.length, 0);
+	});
+});
+
+describe('placesFromVision', () => {
+	it('keeps a landmark, a web entity, and a matching page title', () => {
+		const hits = placesFromVision({
+			landmarkAnnotations: [
+				{ description: 'Haeundae Beach', score: 0.8, locations: [{ latLng: { latitude: 35.16, longitude: 129.16 } }] },
+			],
+			webDetection: {
+				webEntities: [
+					{ description: 'Haeundae Beach', score: 0.9 },
+					{ description: 'Busan', score: 0.1 },
+				],
+				bestGuessLabels: [{ label: 'beach' }],
+				pagesWithMatchingImages: [
+					{ pageTitle: 'Haeundae Beach - Wikipedia' },
+					{ pageTitle: '10 best beaches in Busan - Tripadvisor' },
+				],
+			},
+		});
+		assert.equal(hits.some((hit) => hit.name === 'Haeundae Beach' && hit.source === 'landmark'), true);
+		assert.equal(hits.some((hit) => hit.name === 'Haeundae Beach' && hit.source === 'web'), true);
+		assert.equal(hits.some((hit) => hit.name === 'Busan'), false);
+		assert.equal(hits.some((hit) => hit.name === 'beach'), true);
+		assert.equal(hits.some((hit) => hit.name.startsWith('10 best')), false);
 	});
 });

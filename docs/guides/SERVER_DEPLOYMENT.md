@@ -81,9 +81,9 @@ Before starting the services, ensure these are configured correctly:
    - This is critical for authentication to work
 
 3. **Google Drive on deployed servers** (if you use Google Drive storage):
-   - Connect with a **service account JSON key** and a **folder ID** in **Admin → Storage → Google Drive**. There is no OAuth redirect.
-   - Service accounts do not get personal My Drive file storage quota. Use **Google Workspace** and a **Shared drive**, and share that folder with the service account email. See [`docs/guides/GOOGLE_DRIVE.md`](../guides/GOOGLE_DRIVE.md).
-   - A config that already has an OAuth refresh token keeps serving until you save a JSON key.
+   - **Personal Gmail / Google One:** Admin → Storage → Google Drive → **My Drive (OAuth)**. The OAuth client redirect is `{your-site}/api/auth/google/callback`. See [`GOOGLE_DRIVE.md`](./GOOGLE_DRIVE.md).
+   - **Workspace shared drive:** use a **service account JSON key** and a folder ID. A personal My Drive folder shared with the service account can refuse photo uploads.
+   - Sites behind Cloudflare that upload through the app (Google Drive, local) can send those requests to a DNS-only host. See [`PHOTO_UPLOAD.md`](./PHOTO_UPLOAD.md) — **Bypass Cloudflare for uploads**. `ORIGIN` must be a single public URL.
 
 ### Create Production Environment Files
 

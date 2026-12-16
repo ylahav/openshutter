@@ -9,6 +9,11 @@
 	import { adminBtnPrimarySm, adminBtnSecondary, adminRingPrimary } from '$lib/admin/admin-cerberus';
 	import { logger } from '$lib/utils/logger';
 	import { handleError } from '$lib/utils/errorHandler';
+	import {
+		formatUploadHttpError,
+		isRetryableUploadHttpError
+	} from '$lib/utils/upload-http-error';
+	import { uploadApiUrl } from '$lib/utils/upload-api-url';
 	import type { PageData } from './$types';
 
 	function setWebkitDirectory(node: HTMLInputElement) {
@@ -109,8 +114,36 @@
 		}
 	}
 
-	/** Max simultaneous uploads. Browsers cap at ~6 per origin anyway; 4 leaves headroom for status/nav. */
-	const MAX_CONCURRENT_UPLOADS = 4;
+	/** Max simultaneous buffered uploads (Google Drive etc.). Lower avoids CDN/proxy connection limits. */
+	const MAX_CONCURRENT_UPLOADS = 2;
+	const MAX_UPLOAD_ATTEMPTS = 3;
+
+	function uploadRetryDelayMs(attempt: number): number {
+		return 1500 * (attempt + 1);
+	}
+
+	function scheduleBufferedUploadRetry(
+		file: File,
+		uploadIndex: number,
+		attempt: number,
+		status: number,
+		responseText: string
+	): boolean {
+		if (attempt + 1 >= MAX_UPLOAD_ATTEMPTS || !isRetryableUploadHttpError(status, responseText)) {
+			return false;
+		}
+		const nextAttempt = attempt + 1;
+		logger.warn(
+			`[Photo Upload] Retrying ${file.name} after HTTP ${status} (attempt ${nextAttempt + 1}/${MAX_UPLOAD_ATTEMPTS})`
+		);
+		uploads = uploads.map((upload, index) =>
+			index === uploadIndex
+				? { ...upload, status: 'uploading', progress: 0, error: undefined, progress100Timestamp: undefined }
+				: upload
+		);
+		setTimeout(() => void uploadFile(file, uploadIndex, nextAttempt), uploadRetryDelayMs(attempt));
+		return true;
+	}
 
 	async function runWithConcurrencyLimit(
 		tasks: Array<() => Promise<void>>,
@@ -230,7 +263,7 @@
 		try {
 			const metadata = await extractVideoMetadata(file);
 
-			const initRes = await fetch('/api/videos/upload-init', {
+			const initRes = await fetch(uploadApiUrl('/api/videos/upload-init'), {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				credentials: 'include',
@@ -263,7 +296,7 @@
 				return;
 			}
 
-			const finalizeRes = await fetch('/api/videos/upload-finalize', {
+			const finalizeRes = await fetch(uploadApiUrl('/api/videos/upload-finalize'), {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				credentials: 'include',
@@ -360,7 +393,7 @@
 		if (replaceIfExists) return false; // buffered path handles replace
 		try {
 			const hash = await sha256Hex(file);
-			const initRes = await fetch('/api/photos/upload-init', {
+			const initRes = await fetch(uploadApiUrl('/api/photos/upload-init'), {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				credentials: 'include',
@@ -413,7 +446,7 @@
 
 			await putPhotoToStorage(file, uploadUrl, requiredHeaders, uploadIndex);
 
-			const finalizeRes = await fetch('/api/photos/upload-finalize', {
+			const finalizeRes = await fetch(uploadApiUrl('/api/photos/upload-finalize'), {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
 				credentials: 'include',
@@ -469,18 +502,18 @@
 		}
 	}
 
-	async function uploadFile(file: File, uploadIndex: number) {
+	async function uploadFile(file: File, uploadIndex: number, attempt = 0) {
 		if (!albumId) return;
 
 		// Videos (MP4): delegate to the video endpoint; the photos endpoint rejects video/*.
-		if (file.type.startsWith('video/')) {
+		if (file.type.startsWith('video/') && attempt === 0) {
 			await uploadVideoFile(file, uploadIndex);
 			return;
 		}
 
 		// Photos: try direct-to-storage (bypass Cloudflare/nginx/SvelteKit body limits).
 		// Falls back to the buffered path if the provider doesn't support presign.
-		if (await tryDirectPhotoUpload(file, uploadIndex)) {
+		if (attempt === 0 && (await tryDirectPhotoUpload(file, uploadIndex))) {
 			return;
 		}
 
@@ -699,54 +732,21 @@
 						}
 					}
 				} else {
-					// Non-2xx status code
-					let errorMsg = `Upload failed (${xhr.status})`;
-					
-					// Handle 413 Request Entity Too Large
-					if (xhr.status === 413) {
-						// Check if it's a SvelteKit body size limit error
-						const responseText = xhr.responseText || '';
-						if (responseText.includes('Content-length') || responseText.includes('exceeds limit')) {
-							errorMsg = 'File too large: SvelteKit body size limit exceeded. Set BODY_SIZE_LIMIT=100M environment variable and restart the server.';
-						} else {
-							errorMsg = 'File too large: The file exceeds the server\'s upload size limit. Configure nginx with `client_max_body_size 100M;` and set `BODY_SIZE_LIMIT=100M` environment variable.';
-						}
-					} else {
-						try {
-							const errorResponse = JSON.parse(xhr.responseText);
-							// NestJS: real text is in `message`; `error` is often the literal "Bad Request"
-							const m = errorResponse.message;
-							const msgStr = Array.isArray(m)
-								? m.map(String).filter(Boolean).join('; ')
-								: typeof m === 'string'
-									? m
-									: '';
-							const errStr =
-								typeof errorResponse.error === 'string' ? errorResponse.error : '';
-							errorMsg =
-								msgStr ||
-								(errStr && errStr !== 'Bad Request' ? errStr : '') ||
-								errorResponse.statusCode ||
-								errorMsg;
-						} catch {
-							// If response isn't JSON, check if it's HTML (nginx error page)
-							const responseText = xhr.responseText || xhr.statusText || 'Unknown error';
-							if (responseText.includes('413') || responseText.includes('Request Entity Too Large') || responseText.includes('<html>')) {
-								errorMsg = 'File too large: The file exceeds the server\'s upload size limit. Configure nginx with `client_max_body_size 100M;` and set `BODY_SIZE_LIMIT=100M` environment variable.';
-							} else if (responseText.includes('Content-length') || responseText.includes('exceeds limit')) {
-								errorMsg = 'File too large: SvelteKit body size limit exceeded. Set BODY_SIZE_LIMIT=100M environment variable and restart the server.';
-							} else {
-								errorMsg = responseText.length > 200 ? responseText.substring(0, 200) : responseText;
-							}
-						}
-					}
-					
+					const responseText = xhr.responseText || '';
+					const errorMsg = formatUploadHttpError(xhr.status, responseText, xhr.statusText);
+
 					logger.error(`[Photo Upload] Upload failed for ${file.name}:`, {
 						status: xhr.status,
 						statusText: xhr.statusText,
-						responseText: xhr.responseText?.substring(0, 500),
+						responseText: responseText.substring(0, 500),
 						url: xhr.responseURL || '/api/photos/upload'
 					});
+
+					if (scheduleBufferedUploadRetry(file, uploadIndex, attempt, xhr.status, responseText)) {
+						checkAllComplete();
+						return;
+					}
+
 					uploads = uploads.map((upload, index) =>
 						index === uploadIndex ? { ...upload, status: 'error', error: errorMsg } : upload
 					);
@@ -770,8 +770,19 @@
 					statusText: xhr.statusText,
 					url: xhr.responseURL || '/api/photos/upload'
 				});
+				if (scheduleBufferedUploadRetry(file, uploadIndex, attempt, xhr.status, '')) {
+					checkAllComplete();
+					return;
+				}
 				uploads = uploads.map((upload, index) =>
-					index === uploadIndex ? { ...upload, status: 'error', error: 'Network error - check console for details', progress: 100 } : upload
+					index === uploadIndex
+						? {
+								...upload,
+								status: 'error',
+								error: 'Network error while uploading (connection dropped). Try again or upload in smaller batches.',
+								progress: 100
+							}
+						: upload
 				);
 				checkAllComplete();
 			});
@@ -880,7 +891,9 @@
 				}
 			});
 
-			xhr.open('POST', '/api/photos/upload');
+			xhr.open('POST', uploadApiUrl('/api/photos/upload'));
+			// Required when PUBLIC_UPLOAD_ORIGIN is a sibling host (cookies are cross-origin).
+			xhr.withCredentials = true;
 			logger.debug(`[Photo Upload] Starting upload for ${file.name} (${(file.size / 1024 / 1024).toFixed(2)} MB) to album ${albumId}`);
 			xhr.send(formData);
 		} catch (error) {

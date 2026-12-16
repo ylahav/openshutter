@@ -30,7 +30,7 @@ See also: **[`ADMIN_UI_ROADMAP.md`](../archive/development/ADMIN_UI_ROADMAP.md)*
 - [ ] **Audit logs** — filters apply; empty or table renders.
 - [ ] **Contact submissions** — list or empty state; search submit does not break.
 - [ ] **UI docs** (`/admin/docs/ui`) — nav switches doc; markdown renders.
-- [ ] **Storage → Google Drive** — JSON key and folder ID fields are present. Test connection reports success, or the real Google error, with no OAuth popup.
+- [ ] **Storage → Google Drive** — **My Drive (OAuth)** shows Client ID, Client Secret, and **Connect Google account**. **Service account** shows the JSON key and folder ID. Test connection reports success, or the real Google error.
 
 ## 5. Owner subset (`ownerCanAccess`)
 

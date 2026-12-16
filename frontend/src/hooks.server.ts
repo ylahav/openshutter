@@ -4,6 +4,8 @@ import { jwtVerify } from 'jose';
 import { resolveSiteContext } from '$lib/server/site-context';
 import { ownerCanAccessAdminPath } from '$lib/server/admin-access';
 import { TFJS_WASM_PUBLIC_DIR, tfjsWasmFilename } from '$lib/utils/tfjs-wasm-asset';
+import { authCookieDeleteOptions } from '$lib/server/auth-cookie';
+import { isUploadApiPath, uploadApiCorsHeaders } from '$lib/server/upload-origin-cors';
 
 // Simple static JWT secret - matches backend
 // Frontend only uses this for UI state (showing user info)
@@ -18,6 +20,13 @@ function getJWTSecret(): Uint8Array {
 
 export const handle: Handle = async ({ event, resolve }) => {
 	const path = event.url.pathname;
+
+	if (isUploadApiPath(path)) {
+		const cors = uploadApiCorsHeaders(event.request);
+		if (event.request.method === 'OPTIONS' && cors) {
+			return new Response(null, { status: 204, headers: cors });
+		}
+	}
 
 	// TFJS wasm locateFile uses the current page URL, so photo-edit and album
 	// face-review request `/admin/.../tfjs-backend-wasm-simd.wasm`. Send that to
@@ -61,7 +70,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		} catch {
 			// Invalid/expired token - clear it
 			// Don't log errors here - backend will handle authentication
-			event.cookies.delete('auth_token', { path: '/' });
+			event.cookies.delete('auth_token', authCookieDeleteOptions());
 		}
 	}
 
@@ -83,7 +92,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 				return Response.redirect(new URL('/', event.url), 303);
 			}
 			if (event.locals.user.role === 'owner' && event.locals.user.id !== sc.ownerId) {
-				event.cookies.delete('auth_token', { path: '/' });
+				event.cookies.delete('auth_token', authCookieDeleteOptions());
 				event.locals.user = null;
 				return Response.redirect(new URL('/login?wrongSite=1', event.url), 303);
 			}
@@ -129,5 +138,16 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 	}
 
-	return resolve(event);
+	const response = await resolve(event);
+
+	if (isUploadApiPath(path)) {
+		const cors = uploadApiCorsHeaders(event.request);
+		if (cors) {
+			for (const [key, value] of Object.entries(cors)) {
+				response.headers.set(key, value);
+			}
+		}
+	}
+
+	return response;
 };

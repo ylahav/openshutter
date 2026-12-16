@@ -37,7 +37,74 @@ const GENERIC = new Set([
 	'people',
 	'street',
 	'road',
+	'beach',
+	'coast',
+	'sea',
+	'ocean',
+	'water',
+	'mountain',
+	'park',
+	'island',
+	'bay',
+	'tourist attraction',
+	'landmark',
+	'tourist destination',
+	'vacation',
 ]);
+
+/** Place names from one Cloud Vision annotate response, including image-search entities. */
+export function placesFromVision(response: {
+	landmarkAnnotations?: Array<{
+		description?: string;
+		score?: number;
+		locations?: Array<{ latLng?: { latitude?: number; longitude?: number } }>;
+	}>;
+	webDetection?: {
+		webEntities?: Array<{ description?: string; score?: number }>;
+		bestGuessLabels?: Array<{ label?: string }>;
+		pagesWithMatchingImages?: Array<{ pageTitle?: string }>;
+	};
+}): PlaceHit[] {
+	const hits: PlaceHit[] = [];
+	for (const item of response?.landmarkAnnotations || []) {
+		const name = typeof item.description === 'string' ? item.description.trim() : '';
+		if (!name) continue;
+		const loc = item.locations?.[0]?.latLng;
+		hits.push({
+			name,
+			score: typeof item.score === 'number' ? item.score : 0.5,
+			latitude: typeof loc?.latitude === 'number' ? loc.latitude : undefined,
+			longitude: typeof loc?.longitude === 'number' ? loc.longitude : undefined,
+			source: 'landmark',
+		});
+	}
+	const web = response?.webDetection;
+	for (const item of web?.webEntities || []) {
+		const name = typeof item.description === 'string' ? item.description.trim() : '';
+		if (!name) continue;
+		const score = typeof item.score === 'number' ? item.score : 0.5;
+		if (score < 0.2) continue;
+		hits.push({ name, score, source: 'web' });
+	}
+	for (const item of web?.bestGuessLabels || []) {
+		const name = typeof item.label === 'string' ? item.label.trim() : '';
+		if (!name) continue;
+		hits.push({ name, score: 0.6, source: 'web' });
+	}
+	for (const item of web?.pagesWithMatchingImages || []) {
+		const name = pagePlace(typeof item.pageTitle === 'string' ? item.pageTitle : '');
+		if (!name) continue;
+		hits.push({ name, score: 0.4, source: 'web' });
+	}
+	return hits;
+}
+
+function pagePlace(title: string): string {
+	const first = title.split(/\s+[-|–—]\s+/)[0]?.replace(/\s+/g, ' ').trim() ?? '';
+	if (first.length < 3 || first.length > 60) return '';
+	if (/https?:|\b(best|top \d|things to do|photos?|review)\b/i.test(first)) return '';
+	return first;
+}
 
 export function samplePhotoIds(ids: string[], max = 5): string[] {
 	const unique = [...new Set(ids.map((id) => String(id || '').trim()).filter(Boolean))];

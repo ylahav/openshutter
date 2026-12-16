@@ -299,21 +299,7 @@ For detailed deployment instructions, see [docs/guides/SERVER_DEPLOYMENT.md](doc
 **All storage providers are configured through the admin dashboard at `/admin/storage` (admin access required).**
 
 #### Google Drive Setup
-1. **Enable Google Drive API**
-   - Go to [Google Cloud Console](https://console.cloud.google.com/)
-   - Navigate to APIs & Services > Library
-   - Search for "Google Drive API" and enable it
-
-2. **Create a service account key**
-   - IAM & Admin > Service Accounts > create a service account
-   - Keys > Add key > Create new key > JSON
-   - The file must include `client_email` and `private_key`
-
-3. **Share a folder and configure the admin dashboard**
-   - Share a Drive folder with the service account email as Editor
-   - Login as admin and go to `/admin/storage`
-   - Paste the JSON key and the folder ID, then test the connection
-   - A personal My Drive folder cannot hold uploads. Use a Workspace shared drive. See `docs/guides/GOOGLE_DRIVE.md`.
+Personal Gmail / paid Drive storage: use **My Drive (OAuth)** in `/admin/storage` (Client ID, Client Secret, Connect Google account). Service accounts need a Workspace shared drive. Full steps: `docs/guides/GOOGLE_DRIVE.md`.
 
 #### AWS S3 Setup
 1. **Create S3 Bucket**

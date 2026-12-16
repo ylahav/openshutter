@@ -3,6 +3,7 @@ import { AUTH_JWT_SECRET, BACKEND_URL } from '$app/env/private';
 import type { RequestHandler } from './$types';
 import { SignJWT } from 'jose';
 import { logger } from '$lib/utils/logger';
+import { authCookieSetOptions } from '$lib/server/auth-cookie';
 
 // Simple static JWT secret - backend handles all authentication
 function getJWTSecret(): Uint8Array {
@@ -52,11 +53,8 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 			.sign(JWT_SECRET);
 
 		cookies.set('auth_token', jwt, {
-			httpOnly: true,
-			secure: process.env.NODE_ENV === 'production',
-			path: '/',
-			maxAge: JWT_TTL,
-			sameSite: 'lax'
+			...authCookieSetOptions(JWT_TTL),
+			secure: process.env.NODE_ENV === 'production'
 		});
 
 		return json({ role: user.role, user });

@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { BaseAIProvider } from './base.provider';
 import { TagSuggestion, SuggestTagsOptions } from '../types';
-import type { PlaceHit } from '../../../photos/find-place';
+import { placesFromVision, type PlaceHit } from '../../../photos/find-place';
 import * as fs from 'fs/promises';
 import sharp from 'sharp';
 
@@ -201,8 +201,8 @@ export class GoogleVisionProvider extends BaseAIProvider {
   }
 
   /**
-   * Landmark + web "best guess" for a photo, the visual equivalent of asking
-   * Google where the picture was taken. Does not use GPS.
+   * Landmark, web entities, and page titles for a photo. This is the image-search
+   * reading of where the picture was taken. Does not use GPS.
    */
   async detectPlaces(imagePath: string): Promise<PlaceHit[]> {
     const apiKey = this.getApiKey();
@@ -231,7 +231,7 @@ export class GoogleVisionProvider extends BaseAIProvider {
             image: { content: jpeg.toString('base64') },
             features: [
               { type: 'LANDMARK_DETECTION', maxResults: 5 },
-              { type: 'WEB_DETECTION', maxResults: 5 },
+              { type: 'WEB_DETECTION', maxResults: 20 },
             ],
           },
         ],
@@ -251,27 +251,6 @@ export class GoogleVisionProvider extends BaseAIProvider {
     const err = data.responses?.[0]?.error;
     if (err) throw new Error(err.message || 'Google Vision API returned an error');
 
-    const response = data.responses?.[0] || {};
-    const hits: PlaceHit[] = [];
-    for (const item of response.landmarkAnnotations || []) {
-      const name = typeof item.description === 'string' ? item.description.trim() : '';
-      if (!name) continue;
-      const loc = item.locations?.[0]?.latLng;
-      const lat = typeof loc?.latitude === 'number' ? loc.latitude : undefined;
-      const lng = typeof loc?.longitude === 'number' ? loc.longitude : undefined;
-      hits.push({
-        name,
-        score: typeof item.score === 'number' ? item.score : 0.5,
-        latitude: lat,
-        longitude: lng,
-        source: 'landmark',
-      });
-    }
-    for (const item of response.webDetection?.bestGuessLabels || []) {
-      const name = typeof item.label === 'string' ? item.label.trim() : '';
-      if (!name) continue;
-      hits.push({ name, score: 0.6, source: 'web' });
-    }
-    return hits;
+    return placesFromVision(data.responses?.[0] || {});
   }
 }

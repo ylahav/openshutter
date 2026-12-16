@@ -1242,7 +1242,12 @@
 										<span class="pb-albumPhotoGroup__chevron" aria-hidden="true"></span>
 									</span>
 									{#if groupDescription || leadingUrl}
-										<div class="pb-albumPhotoGroup__lead">
+										<div
+											class="pb-albumPhotoGroup__lead"
+											class:pb-albumPhotoGroup__lead--paired={Boolean(
+												groupDescription && leadingUrl
+											)}
+										>
 											{#if groupDescription}
 												<div
 													class="pb-albumPhotoGroup__desc"
@@ -1252,7 +1257,12 @@
 												</div>
 											{/if}
 											{#if leadingUrl}
-												<img class="pb-albumPhotoGroup__leadPhoto" src={leadingUrl} alt="" />
+												<img
+													class="pb-albumPhotoGroup__leadPhoto"
+													src={leadingUrl}
+													alt=""
+													onclick={(event) => event.stopPropagation()}
+												/>
 											{/if}
 										</div>
 									{/if}

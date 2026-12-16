@@ -1,34 +1,42 @@
 # Google Drive Storage
 
-Google Drive connects with a **service account JSON key** and a **folder ID**. There is no OAuth redirect and no refresh token to renew.
+Google Drive can connect in two ways:
 
-A config that already has an OAuth refresh token keeps serving files until an admin saves a JSON key. The storage form shows a note in that case. Saving with an empty key is rejected, so opening the form does not wipe the saved token.
+1. **My Drive (OAuth)** — sign in with your Google account. Uploads use **your** Drive storage (including paid Google One space). Use this with a personal Gmail account.
+2. **Service account** — a JSON key and folder ID. Uploads need a **Google Workspace shared drive**. A personal My Drive folder shared with the service account can create empty folders and still refuse photo uploads (`storageQuotaExceeded`).
 
 ---
 
-## Connect
+## My Drive (OAuth) — personal Gmail / paid storage
 
 1. **Google Cloud Console** → APIs & Services → Library → enable **Google Drive API**.
-2. **IAM & Admin → Service Accounts** → create a service account → **Keys → Add key → Create new key → JSON**. Download the file. It must include `client_email` and `private_key`.
-3. In Google Drive, create a folder (or use an existing one). Share it with the service account email (for example `xxx@yyy.iam.gserviceaccount.com`) as **Editor**.
-4. Copy the folder ID from the URL: `https://drive.google.com/drive/folders/FOLDER_ID`.
-5. **Admin → Storage → Google Drive**. Paste the full JSON key and the folder ID. Save, then **Test connection**.
+2. **APIs & Services → Credentials → Create credentials → OAuth client ID** (Web application).
+3. Add the authorized redirect URI: `{your-site}/api/auth/google/callback`  
+   Example: `http://localhost:4000/api/auth/google/callback` or `https://your-domain.com/api/auth/google/callback`.
+4. If the OAuth consent screen is in **Testing**, add your Gmail address under **Test users**.
+5. **Admin → Storage → Google Drive**:
+   - Auth method: **My Drive (Google account / OAuth)**
+   - Paste **Client ID** and **Client Secret**
+   - Storage type: **Visible in My Drive**
+   - Folder ID: your gallery folder (for example `y-gallery`), or leave empty for My Drive root
+   - Save, then **Connect Google account** and sign in with the account that owns the paid storage
+6. **Test connection**, then upload a photo.
 
-No redirect URI, no consent screen, and no refresh token.
+Optional env: `GOOGLE_OAUTH_CALLBACK_BASE_URL` (falls back to `FRONTEND_URL`).
 
-**File not found** on Test connection means the service account cannot see that folder ID. Open the folder URL, and share it with the `client_email` from the JSON key (Content manager on a shared drive, Editor on a normal folder). A personal My Drive folder can be visible and still refuse uploads.
+---
 
-### Uploads and personal Drive
+## Service account — Workspace shared drive
 
-Service accounts cannot consume **personal My Drive** storage for file uploads. A folder shared from a personal account does not fix this. Google returns **403** with `storageQuotaExceeded` or “Service Accounts do not have storage quota”.
-
-**What works:** a **Google Workspace** shared drive. Create a shared drive, add the service account as **Content manager** (or **Manager**), put the gallery folder inside that shared drive, and set **Folder ID** to that folder. See [Google’s shared drives overview](https://developers.google.com/workspace/drive/api/guides/about-shareddrives).
+1. Enable **Google Drive API**.
+2. **IAM & Admin → Service Accounts** → create a service account → **Keys → JSON**.
+3. Create or open a **Shared drive** (Workspace). Add the service account email as **Content manager**.
+4. Create a gallery folder inside that shared drive. Copy its folder ID.
+5. **Admin → Storage → Google Drive** → Auth method **Service account** → paste the JSON key and folder ID → Save → **Test connection**.
 
 Personal @gmail.com accounts generally cannot create shared drives.
 
-### Already-saved OAuth token
-
-If the stored config is still OAuth, photos keep using that refresh token until you save a JSON key and folder ID. The admin form does not offer Client ID, Client Secret, or Renew Token. When that token expires, paste a service account key instead of starting a new OAuth flow.
+**File not found** on Test connection means the service account cannot see that folder ID. Share the folder / shared drive with the `client_email` from the JSON key.
 
 ---
 
@@ -54,4 +62,5 @@ Details: [`STORAGE.md`](./STORAGE.md) — **Google Drive folder tree**.
 
 ## Summary
 
-Paste the service account JSON key and a folder ID, then test the connection. Use a Workspace shared drive for uploads. An older OAuth token, if one is already saved, keeps working until that JSON key is saved.
+- Paid personal Drive space → **My Drive (OAuth)** with your Google account.
+- Service account → **Workspace shared drive** only.

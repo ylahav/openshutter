@@ -8,7 +8,7 @@
 	import { adminToast } from '$lib/admin/adminToast';
 	import { adminBtnPrimarySm, adminBtnSecondary } from '$lib/admin/admin-cerberus';
 	import { locationHierarchyLabel } from '$lib/utils/location-hierarchy';
-	import { sharedGroupLocation } from '$lib/utils/group-location';
+	import { agreedAreaParent, locationForRecognizedPlaces, sharedGroupLocation } from '$lib/utils/group-location';
 	import LocationCascadeSelect from '$lib/components/admin/LocationCascadeSelect.svelte';
 	import { getPhotoGridUrl } from '$lib/utils/photoUrl';
 	import {
@@ -48,6 +48,9 @@
 	>([]);
 	let findNotes = $state<Record<string, string>>({});
 	let findSuggestions = $state<Record<string, string>>({});
+	let findNewPlaces = $state<Record<string, { name: string; area?: string; latitude?: number; longitude?: number; source?: string }>>({});
+	let findingGroupId = $state('');
+	let addingGroupId = $state('');
 
 	onMount(async () => {
 		try {
@@ -122,40 +125,122 @@
 		draft = draft.map((group) => (group._id === groupId ? { ...group, locationId } : group));
 	}
 
-	function findGroupLocation(groupId: string) {
+	function clearNewPlace(groupId: string) {
+		if (!findNewPlaces[groupId]) return;
+		const next = { ...findNewPlaces };
+		delete next[groupId];
+		findNewPlaces = next;
+	}
+
+	function showFoundLocation(groupId: string, locationId: string, seen = '') {
+		findSuggestions = { ...findSuggestions, [groupId]: locationId };
+		clearNewPlace(groupId);
+		const location = locationOptions.find((item) => item._id === locationId);
+		const label = locationHierarchyLabel(location ?? { name: '' }, $currentLanguage);
+		const ownNames = location
+			? Object.values(location.name && typeof location.name === 'object' ? location.name : { name: location?.name })
+					.filter((value): value is string => typeof value === 'string')
+					.map((value) => value.trim().toLowerCase())
+			: [];
+		const seenText = seen.trim();
+		const imageNote =
+			seenText && !ownNames.includes(seenText.toLowerCase()) ? ` The photos look like ${seenText}.` : '';
+		findNotes = {
+			...findNotes,
+			[groupId]: label ? `${label}.${imageNote} Not saved yet.` : `Location found.${imageNote} Not saved yet.`
+		};
+	}
+
+	async function findGroupLocation(groupId: string) {
 		const group = draft.find((item) => item._id === groupId);
-		if (!group) return;
+		if (!group || findingGroupId) return;
 		const title = MultiLangUtils.getTextValue(group.title, $currentLanguage).trim();
 		const groupPhotos = photosInGroup(group);
 		if (groupPhotos.length === 0) {
 			findSuggestions = { ...findSuggestions, [groupId]: '' };
+			clearNewPlace(groupId);
 			findNotes = { ...findNotes, [groupId]: 'Add photos to this group first.' };
 			return;
 		}
-		const shared = sharedGroupLocation(
-			groupPhotos.map(photoLocationId),
-			locationOptions,
-			title
-		);
-		if (!shared) {
-			findSuggestions = { ...findSuggestions, [groupId]: '' };
+		const photoIds = groupPhotos.map(photoLocationId);
+		const knownId = agreedAreaParent(photoIds, locationOptions);
+		const known = knownId
+			? locationHierarchyLabel(
+					locationOptions.find((location) => location._id === knownId) ?? { name: '' },
+					$currentLanguage
+				)
+			: '';
+		findingGroupId = groupId;
+		findSuggestions = { ...findSuggestions, [groupId]: '' };
+		clearNewPlace(groupId);
+		findNotes = { ...findNotes, [groupId]: 'Looking at the photos…' };
+		try {
+			const response = await fetch('/api/admin/photos/estimate-place', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				credentials: 'include',
+				body: JSON.stringify({
+					photoIds: groupPhotos.map((photo) => photo._id),
+					title,
+					known: known ? [known] : []
+				})
+			});
+			const result = await response.json().catch(() => ({}));
+			const message = typeof result?.message === 'string' ? result.message : '';
+			const error = typeof result?.error === 'string' ? result.error : '';
+			if (!response.ok || result?.success === false) {
+				findNotes = {
+					...findNotes,
+					[groupId]: message || (error && error !== 'Bad Request' ? error : '') || 'Could not estimate a place from these photos.'
+				};
+				return;
+			}
+			const data = result?.data ?? {};
+			const suggestions = Array.isArray(data.suggestions) ? data.suggestions : [];
+			const names = suggestions
+				.map((item: { name?: string }) => String(item?.name || '').trim())
+				.filter(Boolean);
+			const top = names[0] || '';
+			const recognized = top ? locationForRecognizedPlaces([top], locationOptions, photoIds, title) : null;
+			if (recognized) {
+				showFoundLocation(groupId, recognized, top);
+				return;
+			}
+			if (top) {
+				const area = typeof data.area === 'string' ? data.area.trim() : '';
+				const where = area && !top.toLowerCase().includes(area.toLowerCase()) ? `${top} (${area})` : top;
+				findNewPlaces = {
+					...findNewPlaces,
+					[groupId]: { name: top, area, source: 'gemini' }
+				};
+				findNotes = {
+					...findNotes,
+					[groupId]: `The photos look like ${where}. It is not in your locations.`
+				};
+				return;
+			}
+			const shared = sharedGroupLocation(photoIds, locationOptions, title);
+			if (shared) {
+				showFoundLocation(groupId, shared);
+				return;
+			}
 			findNotes = {
 				...findNotes,
-				[groupId]: 'These photos do not confirm one location.'
+				[groupId]: data.error || 'These photos do not confirm one location.'
 			};
-			return;
+		} catch (err) {
+			const shared = sharedGroupLocation(photoIds, locationOptions, title);
+			if (shared) {
+				showFoundLocation(groupId, shared);
+				return;
+			}
+			findNotes = {
+				...findNotes,
+				[groupId]: err instanceof Error ? err.message : 'These photos do not confirm one location.'
+			};
+		} finally {
+			findingGroupId = '';
 		}
-		findSuggestions = { ...findSuggestions, [groupId]: shared };
-		const label = locationHierarchyLabel(
-			locationOptions.find((location) => location._id === shared) ?? { name: '' },
-			$currentLanguage
-		);
-		findNotes = {
-			...findNotes,
-			[groupId]: label
-				? `${label}. Not saved yet.`
-				: 'Location found. Not saved yet.'
-		};
 	}
 
 	function useFoundLocation(groupId: string) {
@@ -167,6 +252,85 @@
 			...findNotes,
 			[groupId]: 'Added to this group. Save groups to store it.'
 		};
+	}
+
+	async function addFoundLocation(groupId: string) {
+		const place = findNewPlaces[groupId];
+		if (!place || addingGroupId) return;
+		addingGroupId = groupId;
+		try {
+			const group = draft.find((item) => item._id === groupId);
+			const photoIds = group ? photosInGroup(group).map(photoLocationId) : [];
+			const parentId = agreedAreaParent(photoIds, locationOptions);
+			const areaParts = (place.area || '')
+				.split(',')
+				.map((part) => part.trim())
+				.filter(Boolean);
+			const areaFields =
+				!parentId && areaParts.length >= 2
+					? { city: areaParts[0], country: areaParts[areaParts.length - 1] }
+					: {};
+			const response = await fetch('/api/admin/locations', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				credentials: 'include',
+				body: JSON.stringify({
+					name: { en: place.name },
+					category: place.source === 'landmark' ? 'landmark' : 'custom',
+					locationKind: 'place',
+					isActive: true,
+					...areaFields,
+					...(parentId ? { geoLevel: 'name', parentId } : {}),
+					coordinates:
+						place.latitude != null && place.longitude != null
+							? { latitude: place.latitude, longitude: place.longitude }
+							: undefined
+				})
+			});
+			const created = await response.json().catch(() => ({}));
+			let location = created?.data?._id ? created.data : created;
+			let locationId = location?._id ? String(location._id) : '';
+			if (!response.ok || created?.success === false || !locationId) {
+				const reload = await fetch('/api/admin/locations?limit=1000', { credentials: 'include' });
+				const body = await reload.json().catch(() => ({}));
+				const rows = Array.isArray(body?.data) ? body.data : [];
+				if (rows.length > 0) locationOptions = rows;
+				const existing = rows.find((item: { name?: unknown }) => {
+					const name = item?.name;
+					if (typeof name === 'string') return name.trim().toLowerCase() === place.name.toLowerCase();
+					if (!name || typeof name !== 'object') return false;
+					return Object.values(name).some(
+						(value) => typeof value === 'string' && value.trim().toLowerCase() === place.name.toLowerCase()
+					);
+				});
+				if (!existing?._id) {
+					const message = typeof created?.message === 'string' ? created.message : '';
+					const errorText = typeof created?.error === 'string' ? created.error : '';
+					findNotes = {
+						...findNotes,
+						[groupId]: message || errorText || 'Could not add that location.'
+					};
+					return;
+				}
+				location = existing;
+				locationId = String(existing._id);
+			}
+			if (!locationOptions.some((item) => item._id === locationId)) {
+				locationOptions = [...locationOptions, location];
+			}
+			showFoundLocation(groupId, locationId, place.name);
+			findNotes = {
+				...findNotes,
+				[groupId]: `${place.name} was added to your locations. Not saved on this group yet.`
+			};
+		} catch (err) {
+			findNotes = {
+				...findNotes,
+				[groupId]: err instanceof Error ? err.message : 'Could not add that location.'
+			};
+		} finally {
+			addingGroupId = '';
+		}
 	}
 
 	function photoLabel(photo: GroupPhoto): string {
@@ -298,10 +462,10 @@
 									<button
 										type="button"
 										class="text-xs px-2 py-1 border border-surface-300-700 rounded disabled:opacity-50"
-										disabled={photosInGroup(group).length === 0}
+										disabled={photosInGroup(group).length === 0 || findingGroupId === group._id}
 										onclick={() => findGroupLocation(group._id)}
 									>
-										Find location
+										{findingGroupId === group._id ? 'Looking…' : 'Find location'}
 									</button>
 								</div>
 								<LocationCascadeSelect
@@ -320,6 +484,16 @@
 										onclick={() => useFoundLocation(group._id)}
 									>
 										Use this location
+									</button>
+								{:else if findNewPlaces[group._id]}
+									<p class="mt-1 text-sm text-(--color-surface-800-200)">{findNotes[group._id]}</p>
+									<button
+										type="button"
+										class="mt-1 text-xs px-2 py-1 border border-surface-300-700 rounded disabled:opacity-50"
+										disabled={addingGroupId === group._id}
+										onclick={() => addFoundLocation(group._id)}
+									>
+										{addingGroupId === group._id ? 'Adding…' : 'Add this location'}
 									</button>
 								{:else if findNotes[group._id]}
 									<p class="mt-1 text-sm text-(--color-surface-600-400)">{findNotes[group._id]}</p>

@@ -40,6 +40,7 @@ import { ImageCompressionService } from '../services/image-compression';
 import { buildPublicUrl, extractStorageServePath } from '../services/storage/storage-serve-url';
 import { XmpSidecarService } from '../services/stag/xmp-sidecar.service';
 import { samplePhotoIds, votePlaces, type PlaceHit } from './find-place';
+import { estimatePlacesWithGemini, GeminiPlacesError } from './gemini-places';
 
 /**
  * Build the URL stored in `Photo.storage.url` (and thumbnail map values) for admin
@@ -825,6 +826,116 @@ export class PhotosAdminController {
 				failed,
 				selected: photoIds.length,
 				error: perPhoto.length === 0 ? lastError : '',
+			},
+		};
+	}
+
+	/**
+	 * Ask Gemini where a group's photos were taken. The photos are shrunk and
+	 * sent together, the same way a trip album estimates a place.
+	 * Path: POST /api/admin/photos/estimate-place
+	 */
+	@Post('estimate-place')
+	async estimatePlace(
+		@Body() body: { photoIds?: string[]; title?: string; known?: string[] },
+		@Req() req: Request,
+	) {
+		const apiKey = process.env.GEMINI_API_KEY?.trim();
+		if (!apiKey) {
+			throw new BadRequestException(
+				'Google Gemini is not configured. Set GEMINI_API_KEY on the backend. A free key is at https://aistudio.google.com/apikey.',
+			);
+		}
+		const photoIds = Array.isArray(body?.photoIds) ? body.photoIds.map((id) => String(id)) : [];
+		if (photoIds.length === 0) {
+			throw new BadRequestException('photoIds must be a non-empty array');
+		}
+		if (photoIds.length > 200) {
+			throw new BadRequestException('Select at most 200 photos');
+		}
+
+		await connectDB();
+		const db = mongoose.connection.db;
+		if (!db) throw new InternalServerErrorException('Database connection not established');
+
+		const sampled = samplePhotoIds(photoIds, 8);
+		const objectIds = sampled.map((id) => {
+			if (!Types.ObjectId.isValid(id)) {
+				throw new BadRequestException(`Invalid photo ID format: ${id}`);
+			}
+			return new Types.ObjectId(id);
+		});
+		const found = await db.collection('photos').find({ _id: { $in: objectIds } }).toArray();
+		await this.assertOwnerCanAccessPhotos(req, found, db);
+		const byId = new Map(found.map((photo) => [String(photo._id), photo]));
+		const photos = sampled.map((id) => byId.get(id)).filter((photo) => !!photo);
+
+		const storageManager = StorageManager.getInstance();
+		const jpegs: Buffer[] = [];
+		let failed = 0;
+		let lastError = '';
+		for (const photo of photos) {
+			const storage = photo.storage || {};
+			const provider = storage.provider || 'local';
+			let resolvedPath = '';
+			if (typeof storage.path === 'string' && storage.path.trim()) {
+				resolvedPath = storage.path.trim();
+			} else if (typeof storage.url === 'string') {
+				resolvedPath = extractStorageServePath(storage.url) ?? '';
+			}
+			if (!resolvedPath) {
+				failed++;
+				continue;
+			}
+			try {
+				const pctx = await storageCtxForPhoto(db, photo);
+				const fileBuffer = await storageManager.getPhotoBuffer(provider as any, resolvedPath, pctx);
+				if (!fileBuffer) {
+					failed++;
+					continue;
+				}
+				jpegs.push(
+					await sharp(fileBuffer)
+						.rotate()
+						.resize({ width: 1024, height: 1024, fit: 'inside', withoutEnlargement: true })
+						.jpeg({ quality: 85 })
+						.toBuffer(),
+				);
+			} catch (err) {
+				failed++;
+				lastError = err instanceof Error ? err.message : String(err);
+				this.logger.warn(`estimate-place skipped ${photo._id}: ${lastError}`);
+			}
+		}
+
+		let names: string[] = [];
+		let area = '';
+		if (jpegs.length > 0) {
+			try {
+				const guess = await estimatePlacesWithGemini({
+					apiKey,
+					model: process.env.GEMINI_MODEL,
+					jpegs,
+					title: typeof body?.title === 'string' ? body.title : '',
+					known: Array.isArray(body?.known) ? body.known.map((name) => String(name)) : [],
+				});
+				names = guess.names;
+				area = guess.area;
+			} catch (err) {
+				const message = err instanceof GeminiPlacesError ? err.message : err instanceof Error ? err.message : String(err);
+				throw new BadRequestException(message);
+			}
+		}
+
+		return {
+			success: true,
+			data: {
+				suggestions: names.map((name) => ({ name, source: 'gemini', area })),
+				examined: jpegs.length,
+				failed,
+				selected: photoIds.length,
+				area,
+				error: jpegs.length === 0 ? lastError : '',
 			},
 		};
 	}

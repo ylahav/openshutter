@@ -4,6 +4,7 @@ import type { RequestHandler } from './$types';
 import { SignJWT } from 'jose';
 import { logger } from '$lib/utils/logger';
 import { forwardedHostHeadersFromRequest } from '$lib/server/forward-host';
+import { authCookieSetOptions } from '$lib/server/auth-cookie';
 
 // Simple static JWT secret - backend handles all authentication
 function getJWTSecret(): Uint8Array {
@@ -63,13 +64,7 @@ export const POST: RequestHandler = async ({ request, cookies }) => {
 			tokenLength: jwt.length
 		});
 
-		cookies.set('auth_token', jwt, {
-			httpOnly: true,
-			secure: true,
-			path: '/',
-			maxAge: JWT_TTL,
-			sameSite: 'lax'
-		});
+		cookies.set('auth_token', jwt, authCookieSetOptions(JWT_TTL));
 
 		return json({ role: user.role, user }, { status: 200 });
 	} catch (error) {

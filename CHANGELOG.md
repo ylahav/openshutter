@@ -1,7 +1,14 @@
 ## [1.8.0] - 2026-12-10
 
 ### Added
-- **Find location on a photo group.** On an album, open a group and click **Find location**. The location comes from the photos. A country or province the photos agree on only limits the search, and the group title can limit it further. The place shown is one the photos confirm. **Find location** only shows that place. **Use this location**, then **Save groups**, stores it. The group location still does not change each photo.
+- **Find location on a photo group.** On an album, open a group and click **Find location**. A few of the group’s photos go to Google Gemini, which estimates the place from what they show. A country or province the photos agree on only limits the search, and the group title can limit it further. The place shown is one the photos confirm. **Find location** only shows that place. If it is not in your locations, **Add this location** creates it. **Use this location**, then **Save groups**, stores it on the group. Requires `GEMINI_API_KEY` (a free key from Google AI Studio).
+- **Google Drive My Drive (OAuth).** Admin → Storage → Google Drive can connect with a Google account so uploads use personal / paid Drive storage. A service account still needs a Workspace shared drive.
+- **Uploads can skip Cloudflare.** Set `PUBLIC_UPLOAD_ORIGIN` to a DNS-only hostname (for example `https://direct.your-domain-name.com`). The admin upload page sends upload API calls there. `ORIGIN` stays a single public URL so CSRF accepts those posts. Guide: `docs/guides/PHOTO_UPLOAD.md`.
+
+### Changed
+- **Duplicate photo skip.** When the same file bytes are already stored, the skip reason includes that photo’s id and album id (`photoId=…, albumId=…`).
+- **Upload errors.** A CDN HTML error page is shown as a short message, and transient gateway failures are retried. Buffered uploads run two at a time.
+- **Photo group header.** On the public album, a group’s description and leading photo stay on one row until a narrow screen.
 
 ## [1.7.6] - 2026-12-06
 

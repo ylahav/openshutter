@@ -85,6 +85,16 @@ export class PhotoUploadService {
     return path.basename(String(originalFilename || '').replace(/\\/g, '/'))
   }
 
+  /** User-facing skip reason when bytes already exist in the library. */
+  private sameHashAlreadyExistsReason(existing: {
+    _id?: unknown
+    albumId?: unknown
+  }): string {
+    const photoId = existing?._id != null ? String(existing._id) : 'unknown'
+    const albumId = existing?.albumId != null ? String(existing.albumId) : 'none'
+    return `Photo with same hash already exists (photoId=${photoId}, albumId=${albumId})`
+  }
+
   private async findInAlbumByBasename(albumId: string, originalFilename: string): Promise<any | null> {
     const db = mongoose.connection.db
     if (!db) return null
@@ -120,7 +130,7 @@ export class PhotoUploadService {
           return {
             exists: true,
             existingPhoto: existing,
-            reason: 'Photo with same hash already exists',
+            reason: this.sameHashAlreadyExistsReason(existing),
           }
         }
         return {
@@ -136,7 +146,7 @@ export class PhotoUploadService {
         return {
           exists: true,
           existingPhoto: existingByHash,
-          reason: 'Photo with same hash already exists',
+          reason: this.sameHashAlreadyExistsReason(existingByHash),
         }
       }
 
@@ -231,12 +241,15 @@ export class PhotoUploadService {
     if (options.albumId) {
       const existing = await this.findInAlbumByBasename(options.albumId, options.originalFilename)
       if (existing?.hash && existing.hash === options.hash) {
-        return { skipped: true, reason: 'Photo with same hash already exists' }
+        return { skipped: true, reason: this.sameHashAlreadyExistsReason(existing) }
       }
     } else {
       const existingByHash = await db.collection('photos').findOne({ hash: options.hash })
       if (existingByHash) {
-        return { skipped: true, reason: 'Photo with same hash already exists' }
+        return {
+          skipped: true,
+          reason: this.sameHashAlreadyExistsReason(existingByHash),
+        }
       }
     }
 
