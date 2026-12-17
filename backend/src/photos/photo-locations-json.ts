@@ -72,7 +72,17 @@ function extractJsonValue(text: string): string | null {
 	return null;
 }
 
-/** Accepts a JSON array, or an object with a `locations` array. */
+/** A top-level list, or the `photos` / `locations` list on a day object. */
+function photoRows(parsed: unknown): unknown[] | null {
+	if (Array.isArray(parsed)) return parsed;
+	const record = asRecord(parsed);
+	if (!record) return null;
+	if (Array.isArray(record.photos)) return record.photos;
+	if (Array.isArray(record.locations)) return record.locations;
+	return null;
+}
+
+/** Accepts a JSON array, or an object with a `photos` or `locations` array. */
 export function parsePhotoLocationsJson(text: string): PhotoLocationEntry[] {
 	const source = text.replace(/^\uFEFF/, '').trim();
 	let parsed: unknown;
@@ -85,10 +95,8 @@ export function parsePhotoLocationsJson(text: string): PhotoLocationEntry[] {
 		}
 		parsed = JSON.parse(slice) as unknown;
 	}
-	const rows = Array.isArray(parsed)
-		? parsed
-		: asRecord(parsed)?.locations;
-	if (!Array.isArray(rows)) {
+	const rows = photoRows(parsed);
+	if (!rows) {
 		throw new Error('locations.json must be a list of { file, location, landmark, coordinates }');
 	}
 	const entries: PhotoLocationEntry[] = [];

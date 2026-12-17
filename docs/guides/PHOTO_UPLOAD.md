@@ -103,9 +103,9 @@ Put the album’s photos in a folder inside the Google Drive folder configured i
 
 **Access**: `/admin/photos/upload?albumId=…` → **Import from Drive**
 
-The album must use Google Drive. The path is relative to the Drive root (the folder set in Admin → Storage), for example `2024/italy`. After an import starts, that path is saved on the album and filled in the next time you open Import from Drive. The server lists the photos in that folder only, not in subfolders, and registers each one the same way an upload does: duplicate check, thumbnails, EXIF, and a database record. The original file stays in the Drive folder. It is not copied again.
+The album must use Google Drive. The path is inside the folder set in Admin → Storage, for example `2024/italy`. Leave out that folder’s own name. If the folder is missing, the message names the Drive folder it searched and the folders inside it. After an import starts, that path is saved on the album and filled in the next time you open Import from Drive. The server lists the photos in that folder only, not in subfolders, and registers each one the same way an upload does: duplicate check, thumbnails, EXIF, and a database record. The original file stays in the Drive folder. It is not copied again.
 
-If the same folder contains `locations.json`, each row is matched to a photo by filename. Text after the JSON list is ignored. The row has `file`, `location`, `landmark`, and `coordinates` (`lat`, `lng`). A location string that is not already in Locations is added as a place (country and city are taken from the end of the string, and the coordinates are stored on the place). The photo’s location is set to that place. The landmark is saved as the photo description when the description is empty. A photo that was skipped as a duplicate still receives its location.
+If the same folder contains `locations.json`, each row is matched to a photo by filename. The list can be the whole file, or the `photos` or `locations` array inside a day object. Text after the JSON is ignored. The row has `file`, `location`, `landmark`, and `coordinates` (`lat`, `lng`). A location string that is not already in Locations is added as a place (country and city are taken from the end of the string, and the coordinates are stored on the place). The photo’s location is set to that place. The landmark is saved as the photo description when the description is empty. A photo that was skipped as a duplicate still receives its location.
 
 The work runs in the background so a large folder does not depend on one long HTTP request. The page polls until the import finishes. Keep the page open to see the report. An Editor can import only into albums they created.
 
@@ -245,7 +245,7 @@ See [Import from a Google Drive folder](#3-import-from-a-google-drive-folder).
 5. **File Formats**: Stick to supported image formats for best compatibility
 6. **File Sizes**: Keep files under 100MB for optimal performance
 7. **Server Folder Uploads**: For server-side folder uploads, use the API endpoint directly with absolute paths
-8. **Drive folder import**: Put originals in a folder under the configured Drive root, then use **Import from Drive** on the album upload page. The path is relative to that root.
+8. **Drive folder import**: Put originals in a folder inside the Drive folder set in Admin → Storage, then use **Import from Drive** on the album upload page. The path is inside that folder.
 
 ## Troubleshooting
 

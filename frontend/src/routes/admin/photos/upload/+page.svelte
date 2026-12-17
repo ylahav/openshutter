@@ -1580,7 +1580,8 @@
 				<h2 class="text-xl font-semibold text-(--color-surface-950-50) mb-4">Import from Drive</h2>
 				<p class="text-sm text-(--color-surface-600-400) mb-6">
 					Put this album’s photos in a folder inside the Google Drive folder from Admin → Storage.
-					Enter that folder’s path relative to the Drive root, for example <span class="font-medium">2024/italy</span>.
+					Enter the path inside that folder, for example <span class="font-medium">2024/italy</span>.
+					Leave out the Admin → Storage folder’s own name.
 					Import reads each photo in the folder and adds it to this album the same way an upload does: duplicate check, thumbnails, EXIF, and a database record.
 					The original file stays in that Drive folder. Photos in subfolders are not included.
 					If that folder also contains <span class="font-medium">locations.json</span>, each photo is matched by filename.

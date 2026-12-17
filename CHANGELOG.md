@@ -7,6 +7,7 @@
 - **Uploads can skip Cloudflare.** Set `PUBLIC_UPLOAD_ORIGIN` to a DNS-only hostname (for example `https://direct.your-domain-name.com`). The admin upload page sends upload API calls there. `ORIGIN` stays a single public URL so CSRF accepts those posts. Guide: `docs/guides/PHOTO_UPLOAD.md`.
 
 ### Changed
+- **Drive folder import.** The path is inside the folder set in Admin → Storage. A missing folder lists the folders that are there, and a Drive error is reported on its own instead of as a missing folder. `locations.json` can be a day object whose photo list is named `photos`.
 - **Duplicate photo skip.** When the same file bytes are already stored, the skip reason includes that photo’s id and album id (`photoId=…, albumId=…`).
 - **Upload errors.** A CDN HTML error page is shown as a short message, and transient gateway failures are retried. Buffered uploads run two at a time.
 - **Photo group header.** On the public album, a group’s description and leading photo stay on one row until a narrow screen.

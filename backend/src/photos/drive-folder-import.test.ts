@@ -70,6 +70,28 @@ describe('locations.json', () => {
 		assert.equal(byFile.has('missing.jpg'), false);
 	});
 
+	it('reads a day file whose list is named photos', () => {
+		const entries = parsePhotoLocationsJson(`{
+			"day": 7,
+			"title": "Ohrid",
+			"summary_en": "A day by the lake.",
+			"photos": [
+				{
+					"file": "IMG_8058.jpg",
+					"location": "Ohrid, North Macedonia",
+					"landmark": "Pedestrian street",
+					"description_en": "Stone-paved street.",
+					"description_he": "רחוב.",
+					"coordinates": { "lat": 41.1135, "lng": 20.8008 }
+				}
+			]
+		}`);
+		assert.equal(entries.length, 1);
+		assert.equal(entries[0].file, 'IMG_8058.jpg');
+		assert.equal(entries[0].location, 'Ohrid, North Macedonia');
+		assert.deepEqual(entries[0].coordinates, { latitude: 41.1135, longitude: 20.8008 });
+	});
+
 	it('reads the list when notes follow the JSON array', () => {
 		const entries = parsePhotoLocationsJson(`${sample}\n\`\`\`[cite: 80]\n\nWhenever you're ready, we can move on to Day 2!\n`);
 		assert.equal(entries.length, 1);

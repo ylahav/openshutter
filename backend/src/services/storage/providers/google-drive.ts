@@ -11,6 +11,7 @@ import {
   StorageOperationError
 } from '../types'
 import { storageConfigService } from '../config'
+import { missingDriveFolderMessage, pathWithoutRootName, pickChildFolder } from '../drive-folder-path'
 import { resolveGoogleOAuthRedirectUri } from '../google-oauth-redirect'
 
 export class GoogleDriveService implements IStorageService {
@@ -20,6 +21,7 @@ export class GoogleDriveService implements IStorageService {
   protected drive: any
   private auth: any
   private lastTokenSave: number = 0
+  private rootFolderCache: { id: string; name: string; at: number } | null = null
   private readonly TOKEN_SAVE_THROTTLE = 5000 // Save token max once per 5 seconds
   private lastInvalidGrantError: number = 0
   private readonly INVALID_GRANT_THROTTLE = 5 * 60 * 1000 // Don't retry invalid_grant for 5 minutes
@@ -48,15 +50,23 @@ export class GoogleDriveService implements IStorageService {
   }
 
   /**
-   * Drive calls for a service account must set supportsAllDrives, or a folder
-   * inside a shared drive comes back as "File not found".
+   * Shared-drive flags. AppData must not send them. My Drive accepts them, and
+   * without them a folder inside a shared drive lists as empty.
    */
+  private driveItemFlags(): Record<string, unknown> {
+    if (this.isAppDataStorage()) return {}
+    return { supportsAllDrives: true }
+  }
+
+  private driveListFlags(): Record<string, unknown> {
+    if (this.isAppDataStorage()) return {}
+    return { supportsAllDrives: true, includeItemsFromAllDrives: true }
+  }
+
   private driveFiles() {
     const files = this.drive.files
-    const itemFlags = this.isServiceAccount() ? { supportsAllDrives: true } : {}
-    const listFlags = this.isServiceAccount()
-      ? { supportsAllDrives: true, includeItemsFromAllDrives: true }
-      : {}
+    const itemFlags = this.driveItemFlags()
+    const listFlags = this.driveListFlags()
     return {
       get: (params: Record<string, unknown>, options?: Record<string, unknown>) =>
         files.get({ ...params, ...itemFlags }, options),
@@ -775,60 +785,12 @@ export class GoogleDriveService implements IStorageService {
 
   private async getFolderIdByPath(folderPath: string): Promise<string | null> {
     try {
-      // If folderPath is empty or just whitespace, return the AppData root folder ID
       if (!folderPath || folderPath.trim() === '') {
         this.logger.debug('GoogleDriveService: Empty folder path, returning root folder')
         return this.getRootFolderId()
       }
-
-      // Normalize path: remove leading/trailing slashes and split
-      const normalizedPath = folderPath.trim().replace(/^\/+|\/+$/g, '')
-      const pathParts = normalizedPath.split('/').filter(Boolean)
-      
-      this.logger.debug(`GoogleDriveService: Resolving path "${folderPath}" -> normalized: "${normalizedPath}" -> parts:`, pathParts)
-      
-      if (pathParts.length === 0) {
-        this.logger.debug('GoogleDriveService: No path parts after normalization, returning root folder')
-        return this.getRootFolderId()
-      }
-
-      let currentFolderId = this.getRootFolderId()
-      this.logger.debug(`GoogleDriveService: Starting from root folder ID: ${currentFolderId}`)
-
-      for (let i = 0; i < pathParts.length; i++) {
-        const folderName = pathParts[i]
-        const query = `'${currentFolderId}' in parents and name='${folderName.replace(/'/g, "\\'")}' and mimeType='application/vnd.google-apps.folder' and trashed=false`
-        
-        this.logger.debug(`GoogleDriveService: Looking for folder "${folderName}" in parent ${currentFolderId}`)
-        
-        const listParams: any = {
-          q: query,
-          fields: 'files(id,name)',
-          pageSize: 1
-        }
-        
-        // Only add spaces parameter for AppData storage
-        if (this.isAppDataStorage()) {
-          listParams.spaces = 'appDataFolder'
-        }
-        
-        const response = await this.driveFiles().list(listParams)
-
-        if (response.data.files && response.data.files.length > 0) {
-          // If multiple folders with same name exist, use the first one
-          // (Google Drive allows multiple folders with the same name in the same parent)
-          currentFolderId = response.data.files[0].id
-          this.logger.debug(`GoogleDriveService: Found folder "${folderName}" with ID: ${currentFolderId} (found ${response.data.files.length} folder(s) with this name)`)
-        } else {
-          this.logger.warn(`GoogleDriveService: Folder "${folderName}" not found in parent ${currentFolderId} (path part ${i + 1}/${pathParts.length})`)
-          this.logger.warn(`GoogleDriveService: Query used: ${query}`)
-          this.logger.warn(`GoogleDriveService: List params:`, JSON.stringify(listParams, null, 2))
-          return null
-        }
-      }
-      
-      this.logger.debug(`GoogleDriveService: Successfully resolved path "${folderPath}" to folder ID: ${currentFolderId}`)
-      return currentFolderId
+      const walked = await this.walkFolderPath(folderPath)
+      return walked.ok ? walked.folderId : null
     } catch (error) {
       this.logger.error('GoogleDriveService: Failed to get folder ID by path:', error)
       this.logger.error('GoogleDriveService: Error details:', {
@@ -838,6 +800,247 @@ export class GoogleDriveService implements IStorageService {
       })
       return null
     }
+  }
+
+  /**
+   * Resolve a folder path under the configured Drive root.
+   * A missing folder returns the folders that are actually there.
+   * A Drive or auth failure throws, so callers do not report it as a missing folder.
+   */
+  async lookupFolder(folderPath: string): Promise<
+    | { ok: true; folderId: string; path: string }
+    | { ok: false; message: string }
+  > {
+    try {
+      const walked = await this.walkFolderPath(folderPath)
+      if (walked.ok) return { ok: true, folderId: walked.folderId, path: walked.path }
+      let suggestions: string[] = []
+      try {
+        suggestions = await this.folderPathsByLeafName(walked.rootId, walked.leafName)
+      } catch (error) {
+        this.logger.warn(
+          `GoogleDriveService: Could not search for "${walked.leafName}": ${error instanceof Error ? error.message : String(error)}`,
+        )
+      }
+      const requested = walked.requestedPath
+      suggestions = suggestions.filter((suggestion) => suggestion.toLowerCase() !== requested.toLowerCase())
+      return {
+        ok: false,
+        message: missingDriveFolderMessage({
+          rootName: walked.rootName,
+          foundPath: walked.foundPath,
+          missingName: walked.missingName,
+          leafName: walked.leafName,
+          siblings: walked.siblings,
+          suggestions,
+        }),
+      }
+    } catch (error) {
+      throw new Error(this.readableDriveError(error))
+    }
+  }
+
+  private readableDriveError(error: unknown): string {
+    const apiMessage = (error as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message
+    const message = apiMessage || (error instanceof Error ? error.message : 'Could not read Google Drive')
+    if (/authentication failed|invalid_grant|deleted_client|refresh token|oauth client/i.test(message)) {
+      return message
+    }
+    return `Google Drive could not be read: ${message}`
+  }
+
+  private async walkFolderPath(folderPath: string): Promise<
+    | { ok: true; folderId: string; path: string }
+    | {
+        ok: false
+        requestedPath: string
+        rootId: string
+        rootName: string
+        foundPath: string
+        missingName: string
+        leafName: string
+        siblings: string[]
+      }
+  > {
+    await this.ensureAuth()
+    const normalized = folderPath.trim().replace(/^\/+|\/+$/g, '')
+    const root = await this.configuredRootFolder()
+    const walked = await this.walkFrom(root, normalized)
+    if (walked.ok) return walked
+    if (!walked.foundPath) {
+      const stripped = pathWithoutRootName(normalized, root.name)
+      if (stripped) {
+        const retry = await this.walkFrom(root, stripped)
+        if (retry.ok) return retry
+        return { ...retry, requestedPath: normalized }
+      }
+    }
+    return walked
+  }
+
+  private async walkFrom(
+    root: { id: string; name: string },
+    folderPath: string,
+  ): Promise<
+    | { ok: true; folderId: string; path: string }
+    | {
+        ok: false
+        requestedPath: string
+        rootId: string
+        rootName: string
+        foundPath: string
+        missingName: string
+        leafName: string
+        siblings: string[]
+      }
+  > {
+    const parts = folderPath.split('/').filter(Boolean)
+    const leafName = parts[parts.length - 1] || folderPath
+    let currentId = root.id
+    for (let i = 0; i < parts.length; i++) {
+      const folderName = parts[i]
+      const child = await this.resolveChildFolder(currentId, folderName)
+      if (!child.id) {
+        this.logger.warn(
+          `GoogleDriveService: Folder "${folderName}" not found under "${root.name}" at "${parts.slice(0, i).join('/')}"`,
+        )
+        return {
+          ok: false,
+          requestedPath: folderPath,
+          rootId: root.id,
+          rootName: root.name,
+          foundPath: parts.slice(0, i).join('/'),
+          missingName: folderName,
+          leafName,
+          siblings: child.siblings,
+        }
+      }
+      currentId = child.id
+    }
+    this.logger.debug(`GoogleDriveService: Resolved "${folderPath}" to ${currentId}`)
+    return { ok: true, folderId: currentId, path: folderPath }
+  }
+
+  private async configuredRootFolder(): Promise<{ id: string; name: string }> {
+    const now = Date.now()
+    if (this.rootFolderCache && now - this.rootFolderCache.at < 60_000) {
+      return this.rootFolderCache
+    }
+    const root = await this.concreteFolder(this.getRootFolderId())
+    this.rootFolderCache = { id: root.id, name: root.name, at: now }
+    return root
+  }
+
+  private async concreteFolder(fileId: string, depth = 0): Promise<{ id: string; name: string }> {
+    if (depth > 4) {
+      throw new Error('Google Drive folder shortcut is too deep')
+    }
+    const res = await this.driveFiles().get({
+      fileId,
+      fields: 'id,name,mimeType,shortcutDetails',
+    })
+    const data = res.data || {}
+    if (data.mimeType === 'application/vnd.google-apps.shortcut' && data.shortcutDetails?.targetId) {
+      return this.concreteFolder(data.shortcutDetails.targetId, depth + 1)
+    }
+    if (!data.id) {
+      throw new Error('Google Drive did not return the folder')
+    }
+    return { id: data.id, name: data.name || '' }
+  }
+
+  private async resolveChildFolder(
+    parentId: string,
+    folderName: string,
+  ): Promise<{ id: string | null; siblings: string[] }> {
+    const escapedName = folderName.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+    const escapedParent = parentId.replace(/'/g, "\\'")
+    const exact = await this.listDriveQuery(
+      `'${escapedParent}' in parents and name='${escapedName}' and mimeType='application/vnd.google-apps.folder' and trashed=false`,
+      'files(id,name)',
+      1,
+    )
+    if (exact[0]?.id) return { id: exact[0].id, siblings: [] }
+
+    const listed = await this.listDriveQuery(
+      `'${escapedParent}' in parents and trashed=false and (mimeType='application/vnd.google-apps.folder' or mimeType='application/vnd.google-apps.shortcut')`,
+      'files(id,name,mimeType,shortcutDetails)',
+      5,
+    )
+    const children: Array<{ id: string; name: string }> = []
+    for (const file of listed) {
+      if (!file?.name) continue
+      if (file.mimeType === 'application/vnd.google-apps.folder' && file.id) {
+        children.push({ id: file.id, name: file.name })
+      } else if (
+        file.mimeType === 'application/vnd.google-apps.shortcut' &&
+        file.shortcutDetails?.targetId &&
+        file.shortcutDetails?.targetMimeType === 'application/vnd.google-apps.folder'
+      ) {
+        children.push({ id: file.shortcutDetails.targetId, name: file.name })
+      }
+    }
+    const picked = pickChildFolder(children, folderName)
+    const siblings = [...new Set(children.map((child) => child.name.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b))
+    return { id: picked?.id ?? null, siblings }
+  }
+
+  private async listDriveQuery(query: string, fields: string, pageLimit: number): Promise<any[]> {
+    const files: any[] = []
+    let pageToken: string | undefined
+    let pages = 0
+    do {
+      pages++
+      const listParams: any = {
+        q: query,
+        fields: `nextPageToken,${fields}`,
+        pageSize: 1000,
+        pageToken,
+      }
+      if (this.isAppDataStorage()) listParams.spaces = 'appDataFolder'
+      const response = await this.driveFiles().list(listParams)
+      files.push(...(response.data.files || []))
+      pageToken = response.data.nextPageToken || undefined
+    } while (pageToken && pages < pageLimit && files.length < 5000)
+    return files
+  }
+
+  /** Other folders under the configured root whose name matches the last path segment. */
+  private async folderPathsByLeafName(rootId: string, leafName: string): Promise<string[]> {
+    const leaf = leafName.trim()
+    if (leaf.length < 3) return []
+    const escaped = leaf.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
+    const found = await this.listDriveQuery(
+      `name contains '${escaped}' and mimeType='application/vnd.google-apps.folder' and trashed=false`,
+      'files(id,name)',
+      1,
+    )
+    const paths: string[] = []
+    for (const file of found) {
+      if (!file?.id || file.id === rootId || !file?.name || !pickChildFolder([file], leaf)) continue
+      const relative = await this.relativePathUnderRoot(file.id, file.name, rootId)
+      if (relative) paths.push(relative)
+      if (paths.length >= 3) break
+    }
+    return paths
+  }
+
+  private async relativePathUnderRoot(fileId: string, leafName: string, rootId: string): Promise<string | null> {
+    const names = [leafName]
+    let current = fileId
+    for (let depth = 0; depth < 8; depth++) {
+      const res = await this.driveFiles().get({ fileId: current, fields: 'id,parents' })
+      const parents: string[] = res.data?.parents || []
+      if (parents.includes(rootId)) return names.join('/')
+      if (parents.length === 0) return null
+      const parentId = parents[0]
+      if (parentId === rootId) return names.join('/')
+      const parent = await this.driveFiles().get({ fileId: parentId, fields: 'id,name' })
+      if (!parent.data?.name) return null
+      names.unshift(parent.data.name)
+      current = parentId
+    }
+    return null
   }
 
   async uploadFile(

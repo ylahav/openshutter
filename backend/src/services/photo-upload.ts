@@ -1415,12 +1415,22 @@ export class PhotoUploadService {
     try {
       const storageCtx = await resolveOwnerStorageContext(createdBy || undefined)
       const service = await storageManager.getProvider('google-drive', storageCtx)
-      const exists = await service.folderExists(folderPath)
-      if (!exists) {
-        return {
-          ok: false,
-          status: 400,
-          error: `No folder "${folderPath}" under the Drive root. Check the path, and that Admin → Storage → Google Drive is connected.`,
+      const lookup = (service as {
+        lookupFolder?: (path: string) => Promise<{ ok: true; folderId: string; path: string } | { ok: false; message: string }>
+      }).lookupFolder
+      if (typeof lookup === 'function') {
+        const found = await lookup.call(service, folderPath)
+        if (!found.ok) {
+          return { ok: false, status: 400, error: found.message }
+        }
+      } else {
+        const exists = await service.folderExists(folderPath)
+        if (!exists) {
+          return {
+            ok: false,
+            status: 400,
+            error: `No folder "${folderPath}" inside the Drive folder set in Admin → Storage.`,
+          }
         }
       }
     } catch (error) {
