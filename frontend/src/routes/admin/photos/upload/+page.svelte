@@ -13,8 +13,13 @@
 		formatUploadHttpError,
 		isRetryableUploadHttpError
 	} from '$lib/utils/upload-http-error';
-	import { uploadApiUrl } from '$lib/utils/upload-api-url';
+	import { uploadApiUrl as uploadApiUrlWithOrigin } from '$lib/utils/upload-api-url';
+	import { PUBLIC_UPLOAD_ORIGIN } from '$app/env/public';
 	import type { PageData } from './$types';
+
+	function uploadApiUrl(apiPath: string): string {
+		return uploadApiUrlWithOrigin(apiPath, PUBLIC_UPLOAD_ORIGIN);
+	}
 
 	function setWebkitDirectory(node: HTMLInputElement) {
 		(node as any).webkitdirectory = true;
