@@ -13,5 +13,11 @@ export const variables = defineEnvVars({
 	BACKEND_URL: {
 		description: 'NestJS API origin used by SvelteKit server-side fetches.',
 		schema: (value: string | undefined) => value || 'http://localhost:5000'
+	},
+	PUBLIC_UPLOAD_ORIGIN: {
+		public: true,
+		description:
+			'Optional direct upload host (DNS-only) so buffered upload API calls skip Cloudflare. Empty = same origin.',
+		schema: (value: string | undefined) => value ?? ''
 	}
 });
