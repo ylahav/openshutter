@@ -3,6 +3,10 @@ export interface PhotoLocationEntry {
 	location: string;
 	landmark?: string;
 	coordinates?: { latitude: number; longitude: number };
+	/** Long English description. Used when describing photos, not by locations.json import. */
+	descriptionEn?: string;
+	/** Long Hebrew description. Used when describing photos, not by locations.json import. */
+	descriptionHe?: string;
 }
 
 export interface ParsedLocationName {

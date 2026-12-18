@@ -17,6 +17,7 @@ import { AdminGuard } from '../common/guards/admin.guard';
 import { AdminOrOwnerGuard } from '../common/guards/admin-or-owner.guard';
 import { UserModel } from '../models/User';
 import { ownerStorageConfigService } from '../services/storage/owner-storage-config.service';
+import { StorageManager } from '../services/storage/manager';
 import type { StorageProviderId } from '../services/storage/types';
 
 const VALID_PROVIDERS = ['google-drive', 'aws-s3', 'local', 'backblaze', 'wasabi'];
@@ -73,6 +74,7 @@ export class AdminOwnerDedicatedStorageController {
       isEnabled: body.isEnabled as boolean | undefined,
       config: (body.config as Record<string, unknown>) || {},
     });
+    StorageManager.getInstance().clearOwnerCache(ownerId);
     return { success: true, data: updated };
   }
 }
@@ -121,6 +123,7 @@ export class OwnerDedicatedStorageController {
       isEnabled: body.isEnabled as boolean | undefined,
       config: (body.config as Record<string, unknown>) || {},
     });
+    StorageManager.getInstance().clearOwnerCache(user.id);
     return { success: true, data: updated };
   }
 }

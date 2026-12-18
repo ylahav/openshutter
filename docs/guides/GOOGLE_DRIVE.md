@@ -62,7 +62,7 @@ Details: [`STORAGE.md`](./STORAGE.md) — **Google Drive folder tree**.
 
 ## Import photos already in a folder
 
-On an album’s upload page, open **Import from Drive**. Enter a folder path inside the Drive folder configured in Admin → Storage (for example `2024/italy`, without that folder’s own name). The import lists the photos in that folder and adds each one the same way an upload does. The original file stays in the folder. Subfolders are not scanned. The album must use Google Drive. If the folder contains `locations.json` (`file`, `location`, `landmark`, `coordinates`), a missing place is added and the photo’s location is set. Details: [`PHOTO_UPLOAD.md`](./PHOTO_UPLOAD.md).
+On an album’s upload page, open **Import from Drive**. Enter a folder path inside the Drive folder configured in Admin → Storage (for example `2024/italy`, without that folder’s own name). The import lists the photos in that folder and adds each one the same way an upload does. The original file stays in the folder. Subfolders are not scanned. The album must use Google Drive. If the folder contains `locations.json` (`file`, `location`, `landmark`, `coordinates`), a missing place is added and the photo’s location is set. Import renews an expired OAuth access token on the saved connection. Details: [`PHOTO_UPLOAD.md`](./PHOTO_UPLOAD.md).
 
 ## Summary
 

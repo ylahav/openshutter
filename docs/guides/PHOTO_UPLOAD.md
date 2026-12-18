@@ -121,6 +121,31 @@ The work runs in the background so a large folder does not depend on one long HT
 
 **Response**: `{ "jobId": "…" }`. Poll `GET /api/photos/import-from-drive/:jobId` until `status` is `completed` or `failed`. A completed job includes the same upload report as a folder upload (`successful`, `skipped`, `failed`, and per-file reasons).
 
+### 4. Describe photos (Gemini)
+
+On an album, select photos and open **More** → **Describe photos**. The server sends the photos to Google Gemini in small batches and, for each one, saves:
+
+- a place in Locations when the name is new, and that place on the photo
+- a short **landmark** (shown under the place on the album and on photo edit)
+- **description.en** and **description.he** (shown in the description editor on photo edit)
+
+You can leave the album page. The job continues on the backend and is stored in `describe_photo_jobs`. Opening the album again shows the progress. Each photo is written as soon as Gemini returns it. If a GPS reading is already on the photo, that is kept instead of Gemini’s coordinates. If Gemini hits its rate or quota limit, or does not answer, the job stops. Photos already described stay saved; start again later for the rest.
+
+**Requirements**: `GEMINI_API_KEY` on the backend (free key from [Google AI Studio](https://aistudio.google.com/apikey)). Optional `GEMINI_MODEL` (default `gemini-3.5-flash-lite`).
+
+**Request** `POST /api/admin/photos/describe` (Admin or Editor; Editor only for albums they created):
+
+```json
+{
+  "albumId": "album-id",
+  "photoIds": ["photo-id-1", "photo-id-2"]
+}
+```
+
+**Response**: `{ "success": true, "data": { "jobId": "…", "status": "running", … } }`. Poll `GET /api/admin/photos/describe/job/:jobId` or `GET /api/admin/photos/describe/album/:albumId` for progress.
+
+This is not the same as group **Find location** (one shared place for a photo group) or Drive `locations.json` import (landmark only fills an empty English description and does not set `photo.landmark`).
+
 ## Duplicate Detection
 
 OpenShutter automatically detects duplicate photos using multiple methods:
@@ -215,6 +240,10 @@ Upload and Drive import both return a report with:
 
 See [Import from a Google Drive folder](#3-import-from-a-google-drive-folder).
 
+### Describe photos
+
+See [Describe photos (Gemini)](#4-describe-photos-gemini).
+
 ## Technical Details
 
 ### Hash Storage
@@ -246,6 +275,7 @@ See [Import from a Google Drive folder](#3-import-from-a-google-drive-folder).
 6. **File Sizes**: Keep files under 100MB for optimal performance
 7. **Server Folder Uploads**: For server-side folder uploads, use the API endpoint directly with absolute paths
 8. **Drive folder import**: Put originals in a folder inside the Drive folder set in Admin → Storage, then use **Import from Drive** on the album upload page. The path is inside that folder.
+9. **Describe photos**: After import, select photos on the album and use **Describe photos** when you want Gemini to fill place, landmark, and English/Hebrew descriptions. You can leave the page while it runs.
 
 ## Troubleshooting
 
@@ -424,6 +454,8 @@ The key is not in the repo. Create it in Google Cloud Console, then put it in `b
 4. Set `GOOGLE_CLOUD_VISION_API_KEY` and restart the backend.
 
 This is the same key as AI tag suggestions. It is not `GOOGLE_MAPS_API_KEY`.
+
+For per-photo place, landmark, and English/Hebrew descriptions from Gemini (no Cloud Vision billing), use **Describe photos** instead. See [Describe photos (Gemini)](#4-describe-photos-gemini).
 
 ### Rotate & thumbnails
 

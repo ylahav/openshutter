@@ -15,6 +15,12 @@ interface PhotoDoc {
 	_id: DocId;
 	location?: DocId | string | null;
 	description?: { en?: string; he?: string } | string | null;
+	landmark?: string | null;
+}
+
+export interface AssignPhotoLocationOptions {
+	/** Write the long descriptions and the short landmark. Import leaves this off. */
+	writeDescriptions?: boolean;
 }
 
 /** Minimal collection surface so the assigner can run against the native driver. */
@@ -139,27 +145,50 @@ export function createImportedLocationAssigner(db: LocationsDb, createdBy: strin
 	}
 
 	return {
-		async assign(photoId: DocId | string, entry: PhotoLocationEntry): Promise<AssignImportedLocationResult> {
+		async assign(
+			photoId: DocId | string,
+			entry: PhotoLocationEntry,
+			options?: AssignPhotoLocationOptions,
+		): Promise<AssignImportedLocationResult> {
 			const photo = (await db.collection('photos').findOne(
 				{ _id: typeof photoId === 'string' ? new ObjectId(photoId) : photoId },
-				{ projection: { location: 1, description: 1 } },
+				{ projection: { location: 1, description: 1, landmark: 1 } },
 			)) as PhotoDoc | null;
 			if (!photo) return { createdPlace: false, assigned: false };
 
-			const { id, created } = await placeId(entry);
-			const already = sameId(photo.location, id);
+			const locationName = entry.location?.trim() || '';
+			let id: DocId | null = null;
+			let created = false;
+			if (locationName) {
+				const place = await placeId(entry);
+				id = place.id;
+				created = place.created;
+			}
+			const already = id != null && sameId(photo.location, id);
 			const landmark = entry.landmark?.trim() || '';
-			const needsDescription = Boolean(landmark) && !englishDescription(photo.description);
-			if (already && !needsDescription) return { createdPlace: created, assigned: false };
+			const descriptionEn = entry.descriptionEn?.trim() || '';
+			const descriptionHe = entry.descriptionHe?.trim() || '';
+			const writeDescriptions = options?.writeDescriptions === true;
+			const needsLandmark = writeDescriptions && Boolean(landmark) && photo.landmark?.trim() !== landmark;
+			const needsEnglish = writeDescriptions
+				? Boolean(descriptionEn) || (Boolean(landmark) && !englishDescription(photo.description))
+				: Boolean(landmark) && !englishDescription(photo.description);
+			const needsHebrew = writeDescriptions && Boolean(descriptionHe);
+			if ((id == null || already) && !needsEnglish && !needsHebrew && !needsLandmark) {
+				return { createdPlace: created, assigned: false };
+			}
 
 			const $set: Record<string, unknown> = { updatedAt: new Date() };
-			if (!already) $set.location = id;
-			if (needsDescription) {
+			if (id && !already) $set.location = id;
+			if (needsLandmark) $set.landmark = landmark;
+			if (needsEnglish || needsHebrew) {
 				const description = photo.description && typeof photo.description === 'object' ? { ...photo.description } : {};
-				$set.description = { ...description, en: landmark };
+				if (needsEnglish) description.en = descriptionEn || landmark;
+				if (needsHebrew) description.he = descriptionHe;
+				$set.description = description;
 			}
 			await db.collection('photos').updateOne({ _id: photo._id }, { $set });
-			if (!already) {
+			if (id && !already) {
 				await db.collection('locations').updateOne({ _id: id }, { $inc: { usageCount: 1 } });
 				if (photo.location) {
 					await db.collection('locations').updateOne(
@@ -168,7 +197,7 @@ export function createImportedLocationAssigner(db: LocationsDb, createdBy: strin
 					);
 				}
 			}
-			return { createdPlace: created, assigned: !already };
+			return { createdPlace: created, assigned: true };
 		},
 	};
 }

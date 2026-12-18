@@ -16,6 +16,7 @@ import {
 } from './types'
 import { LocalStorageService } from './providers/local'
 import { GoogleDriveService } from './providers/google-drive'
+import { driveServiceFingerprint } from './drive-oauth-credentials'
 import { AwsS3Service } from './providers/aws-s3'
 import { BackblazeService } from './providers/backblaze'
 import { WasabiService } from './providers/wasabi'
@@ -54,7 +55,7 @@ export class StorageManager implements IStorageManager {
     forServe: boolean,
   ): Promise<IStorageService> {
     const key = this.ownerCacheKey(ctx.ownerUserId, providerId)
-    if (this.ownerServiceCache.has(key)) {
+    if (this.ownerServiceCache.has(key) && providerId !== 'google-drive') {
       return this.ownerServiceCache.get(key)!
     }
 
@@ -74,9 +75,19 @@ export class StorageManager implements IStorageManager {
       throw new StorageConfigError(`Provider ${providerId} is disabled for this owner`, providerId)
     }
 
+    const cached = this.ownerServiceCache.get(key)
+    if (cached && this.driveServiceMatches(cached, row.config)) return cached
+
     const service = this.createService(providerId, row.config)
     this.ownerServiceCache.set(key, service)
     return service
+  }
+
+  /** A cached Drive client is reused only while folder, account, and auth method still match the saved settings. */
+  private driveServiceMatches(service: IStorageService, config: Record<string, any> | undefined): boolean {
+    const live = (service as { getConfig?: () => Record<string, unknown> }).getConfig?.()
+    if (!live) return false
+    return driveServiceFingerprint(live) === driveServiceFingerprint(config)
   }
 
   private async resolveService(
@@ -94,8 +105,18 @@ export class StorageManager implements IStorageManager {
   }
 
   private async getProviderGlobal(providerId: StorageProviderId): Promise<IStorageService> {
-    if (this.serviceCache.has(providerId)) {
-      return this.serviceCache.get(providerId)!
+    const cached = this.serviceCache.get(providerId)
+    if (cached && providerId !== 'google-drive') return cached
+    if (cached && providerId === 'google-drive') {
+      try {
+        const current = await storageConfigService.getConfig(providerId)
+        if (this.driveServiceMatches(cached, current.config)) return cached
+      } catch (error) {
+        this.logger.warn(
+          `Google Drive cache check failed: ${error instanceof Error ? error.message : String(error)}`,
+        )
+      }
+      this.serviceCache.delete(providerId)
     }
 
     const isEnabled = await storageConfigService.isProviderEnabled(providerId)

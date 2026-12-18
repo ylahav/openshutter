@@ -41,6 +41,7 @@ import { buildPublicUrl, extractStorageServePath } from '../services/storage/sto
 import { XmpSidecarService } from '../services/stag/xmp-sidecar.service';
 import { samplePhotoIds, votePlaces, type PlaceHit } from './find-place';
 import { estimatePlacesWithGemini, GeminiPlacesError } from './gemini-places';
+import { readAlbumDescribeJob, readDescribeJob, startDescribePhotosJob } from './describe-photos';
 
 /**
  * Build the URL stored in `Photo.storage.url` (and thumbnail map values) for admin
@@ -331,6 +332,10 @@ export class PhotosAdminController {
 				} else if (typeof updateData.title === 'object' && updateData.title !== null) {
 					update.title = updateData.title;
 				}
+			}
+
+			if (updateData.landmark !== undefined) {
+				update.landmark = typeof updateData.landmark === 'string' ? updateData.landmark.trim() : '';
 			}
 
 			// Update description if provided
@@ -828,6 +833,71 @@ export class PhotosAdminController {
 				error: perPhoto.length === 0 ? lastError : '',
 			},
 		};
+	}
+
+	/**
+	 * Describe the selected photos in the background: place, landmark, and
+	 * English and Hebrew descriptions. The work continues after the page is closed.
+	 * Path: POST /api/admin/photos/describe
+	 */
+	@Post('describe')
+	async describePhotos(
+		@Body() body: { albumId?: string; photoIds?: string[] },
+		@Req() req: Request,
+	) {
+		const apiKey = process.env.GEMINI_API_KEY?.trim();
+		if (!apiKey) {
+			throw new BadRequestException(
+				'Google Gemini is not configured. Set GEMINI_API_KEY on the backend. A free key is at https://aistudio.google.com/apikey.',
+			);
+		}
+		const albumId = String(body?.albumId || '');
+		const photoIds = Array.isArray(body?.photoIds) ? [...new Set(body.photoIds.map((id) => String(id)))] : [];
+		if (!Types.ObjectId.isValid(albumId)) throw new BadRequestException('Choose an album before describing photos.');
+		if (photoIds.length === 0) throw new BadRequestException('Select at least one photo.');
+		if (photoIds.length > 200) throw new BadRequestException('Select at most 200 photos.');
+		const userId = (req as any).user?.id as string | undefined;
+		if (!userId) throw new BadRequestException('Authentication required');
+
+		await connectDB();
+		const db = mongoose.connection.db;
+		if (!db) throw new InternalServerErrorException('Database connection not established');
+		const objectIds = photoIds.filter((id) => Types.ObjectId.isValid(id)).map((id) => new Types.ObjectId(id));
+		if (objectIds.length !== photoIds.length) throw new BadRequestException('One or more photos were not found.');
+		const photos = await db.collection('photos').find({ _id: { $in: objectIds } }).toArray();
+		if (photos.length !== photoIds.length) throw new BadRequestException('One or more photos were not found.');
+		if (photos.some((photo) => String(photo.albumId) !== albumId)) {
+			throw new BadRequestException('Describe photos from one album at a time.');
+		}
+		await this.assertOwnerCanAccessPhotos(req, photos, db);
+		const job = await startDescribePhotosJob({ albumId, userId, photoIds });
+		return { success: true, data: job };
+	}
+
+	/** Latest describe job for an album, so the page can show it again after a reload. */
+	@Get('describe/album/:albumId')
+	async describeAlbumStatus(@Param('albumId') albumId: string, @Req() req: Request) {
+		if (!Types.ObjectId.isValid(albumId)) throw new BadRequestException('Album not found');
+		await connectDB();
+		const db = mongoose.connection.db;
+		if (!db) throw new InternalServerErrorException('Database connection not established');
+		const album = await db.collection('albums').findOne({ _id: new Types.ObjectId(albumId) });
+		if (!album) throw new NotFoundException('Album not found');
+		await this.assertOwnerCanAccessPhotos(req, [{ albumId: album._id }], db);
+		const job = await readAlbumDescribeJob(albumId);
+		return { success: true, data: job };
+	}
+
+	/** Progress for one describe job. */
+	@Get('describe/job/:jobId')
+	async describeJobStatus(@Param('jobId') jobId: string, @Req() req: Request) {
+		const job = await readDescribeJob(jobId);
+		if (!job) throw new NotFoundException('Describe job not found');
+		await connectDB();
+		const db = mongoose.connection.db;
+		if (!db) throw new InternalServerErrorException('Database connection not established');
+		await this.assertOwnerCanAccessPhotos(req, [{ albumId: job.albumId }], db);
+		return { success: true, data: job };
 	}
 
 	/**

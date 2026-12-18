@@ -11,7 +11,7 @@ OpenShutter is a self-hosted photo gallery management system. The monorepo conta
 
 Database: MongoDB (default URI `mongodb://localhost:27017/openshutter`).
 
-**Version** is `package.json` (`1.8.0`) in the root, frontend, and backend packages — keep them in sync. The admin left sidebar footer shows it (`$lib/app-version` → `AdminSidebar`).
+**Version** is `package.json` (`1.9.0`) in the root, frontend, and backend packages — keep them in sync. The admin left sidebar footer shows it (`$lib/app-version` → `AdminSidebar`).
 
 ## Commands
 
@@ -66,7 +66,7 @@ The app supports multiple "owners", each with their own subdomain or custom doma
 
 ### Storage providers
 
-Storage (Google Drive, AWS S3, Backblaze B2, Wasabi, local) is configured through the **admin panel UI**, not env vars — credentials are stored in the database. The `backend/src/storage/` module abstracts all providers behind a common interface. **Import from Drive** (`/admin/photos/upload` → Import from Drive) takes a folder path inside the Drive folder set in Admin → Storage, lists the photos in that folder, and registers each one through the photo upload pipeline. The original file stays in the folder. The album must use Google Drive. The folder path is stored on the album as `importSourcePath` and filled in on the next visit. A `locations.json` beside the photos (`file`, `location`, `landmark`, `coordinates`, as a list or a day object’s `photos` array) creates any missing place and sets `photo.location`.
+Storage (Google Drive, AWS S3, Backblaze B2, Wasabi, local) is configured through the **admin panel UI**, not env vars — credentials are stored in the database. The `backend/src/storage/` module abstracts all providers behind a common interface. **Import from Drive** (`/admin/photos/upload` → Import from Drive) takes a folder path inside the Drive folder set in Admin → Storage, lists the photos in that folder, and registers each one through the photo upload pipeline. The original file stays in the folder. The album must use Google Drive. The folder path is stored on the album as `importSourcePath` and filled in on the next visit. A `locations.json` beside the photos (`file`, `location`, `landmark`, `coordinates`, as a list or a day object’s `photos` array) creates any missing place and sets `photo.location`. **Describe photos** on an album (`POST /api/admin/photos/describe`) sends the selected photos to Gemini in the background and saves a place, a short `landmark`, and `description.en` / `description.he`. The job is stored in `describe_photo_jobs` so leaving the page does not stop it. A Gemini limit or API failure stops the job; photos already described stay saved. Model is `GEMINI_MODEL` or `gemini-3.5-flash-lite`. Photo edit shows landmark, place, and both descriptions. Requires `GEMINI_API_KEY`.
 
 ### Templating system
 
@@ -134,7 +134,7 @@ Critical vars:
 | `BACKEND_URL` | frontend (prod) | Where the frontend server reaches the NestJS API |
 | `BODY_SIZE_LIMIT` | frontend (prod) | `500M` for MP4 uploads (100M is fine if only photos). Video uploads bypass this via the direct-to-storage presigned flow, but the buffered `/api/videos/upload` fallback still respects it. |
 
-Google Maps, Cloud Vision (`GOOGLE_CLOUD_VISION_API_KEY`, used by AI tags and album **Find place**; the Google project must have billing enabled), Gemini (`GEMINI_API_KEY`, free key for group **Find location**), email (SMTP), and Google OAuth callback URL are optional backend vars — see `backend/env.example`.
+Google Maps, Cloud Vision (`GOOGLE_CLOUD_VISION_API_KEY`, used by AI tags and album **Find place**; the Google project must have billing enabled), Gemini (`GEMINI_API_KEY`, free key for group **Find location** and album **Describe photos**; `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`), email (SMTP), and Google OAuth callback URL are optional backend vars — see `backend/env.example`.
 
 ## Roles
 

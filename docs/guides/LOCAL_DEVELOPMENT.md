@@ -33,7 +33,8 @@ Copy from `backend/env.example` if needed. Important keys:
 | `PORT` | Nest listen port (default `5000`) |
 | `AUTH_JWT_SECRET` | Shared secret for JWT (must match frontend where applicable) |
 | `FRONTEND_URL` | Browser origin(s) for CORS (e.g. `http://localhost:4000`) |
-| `GEMINI_API_KEY` | Optional. Free Gemini key for album group **Find location**. Create one at [aistudio.google.com/apikey](https://aistudio.google.com/apikey). No billing account. `GEMINI_MODEL` defaults to `gemini-flash-latest`. |
+| `GEMINI_API_KEY` | Optional. Free Gemini key for album group **Find location** and album **Describe photos**. Create one at [aistudio.google.com/apikey](https://aistudio.google.com/apikey). No billing account. |
+| `GEMINI_MODEL` | Optional. Model for those two actions. Defaults to `gemini-3.5-flash-lite`. |
 | `GOOGLE_CLOUD_VISION_API_KEY` | Optional. Cloud Vision key for AI tags and album **Find place**. Enable the Vision API and billing on that Google project, then restart the backend. Not the same as `GOOGLE_MAPS_API_KEY`. |
 
 ### Frontend (`frontend/.env.development` or equivalent)

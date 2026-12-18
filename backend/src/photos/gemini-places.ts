@@ -5,7 +5,12 @@ export type PlaceGuess = {
 	confidence: number;
 };
 
-export const DEFAULT_GEMINI_MODEL = 'gemini-flash-latest';
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+
+/** Model for Find location and Describe photos. `GEMINI_MODEL` overrides the default. */
+export function resolveGeminiModel(override?: string): string {
+	return override?.trim() || process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL;
+}
 
 export class GeminiPlacesError extends Error {
 	constructor(message: string) {
@@ -116,7 +121,7 @@ export async function estimatePlacesWithGemini(options: {
 }): Promise<{ names: string[]; area: string }> {
 	const jpegs = options.jpegs.filter((jpeg) => jpeg.length > 0);
 	if (jpegs.length === 0) return { names: [], area: '' };
-	const model = options.model?.trim() || DEFAULT_GEMINI_MODEL;
+	const model = resolveGeminiModel(options.model);
 	const fetchImpl = options.fetchImpl ?? fetch;
 	const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 	const response = await fetchImpl(url, {

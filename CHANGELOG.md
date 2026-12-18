@@ -1,3 +1,12 @@
+## [1.9.0] - 2026-12-18
+
+### Added
+- **Describe photos.** On an album, select photos and choose Describe photos. Gemini writes each photo’s place, a short landmark, and English and Hebrew descriptions. The work continues if you leave the page. Refreshing the album shows progress again. Each photo is saved as soon as it is described. A GPS reading already on the photo is kept instead of Gemini’s coordinates. When Gemini hits its limit or does not answer, the job stops; photos already described stay saved. Photo edit shows the place, landmark, and both descriptions. Requires `GEMINI_API_KEY`. Set `GEMINI_MODEL` to choose the model (default `gemini-3.5-flash-lite`). Guide: [`docs/guides/PHOTO_UPLOAD.md`](docs/guides/PHOTO_UPLOAD.md).
+
+### Changed
+- **Drive folder import.** The path is inside the folder set in Admin → Storage. A missing folder lists the folders that are there, and a Drive error is reported on its own instead of as a missing folder. `locations.json` can be a day object whose photo list is named `photos`. Import renews an expired Drive access token on the saved connection, so saving storage settings first is not required.
+- **Album photos.** Each photo on the album page shows its file name, such as `IMG_7789.jpg`, above the date and place.
+
 ## [1.8.0] - 2026-12-10
 
 ### Added
@@ -7,7 +16,6 @@
 - **Uploads can skip Cloudflare.** Set `PUBLIC_UPLOAD_ORIGIN` to a DNS-only hostname (for example `https://direct.your-domain-name.com`). The admin upload page sends upload API calls there. `ORIGIN` stays a single public URL so CSRF accepts those posts. Guide: `docs/guides/PHOTO_UPLOAD.md`.
 
 ### Changed
-- **Drive folder import.** The path is inside the folder set in Admin → Storage. A missing folder lists the folders that are there, and a Drive error is reported on its own instead of as a missing folder. `locations.json` can be a day object whose photo list is named `photos`.
 - **Duplicate photo skip.** When the same file bytes are already stored, the skip reason includes that photo’s id and album id (`photoId=…, albumId=…`).
 - **Upload errors.** A CDN HTML error page is shown as a short message, and transient gateway failures are retried. Buffered uploads run two at a time.
 - **Photo group header.** On the public album, a group’s description and leading photo stay on one row until a narrow screen.

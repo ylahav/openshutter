@@ -12,6 +12,7 @@ import {
 } from '../types'
 import { storageConfigService } from '../config'
 import { missingDriveFolderMessage, pathWithoutRootName, pickChildFolder } from '../drive-folder-path'
+import { driveTokenExpiry, oauthCredentialsFromConfig } from '../drive-oauth-credentials'
 import { resolveGoogleOAuthRedirectUri } from '../google-oauth-redirect'
 
 export class GoogleDriveService implements IStorageService {
@@ -110,18 +111,7 @@ export class GoogleDriveService implements IStorageService {
    * Normalize token expiry from persisted config (Date | string | number) to a valid Date.
    */
   private getTokenExpiryDate(): Date | undefined {
-    const raw = this.config.tokenExpiry
-    if (!raw) return undefined
-    if (raw instanceof Date) {
-      return Number.isNaN(raw.getTime()) ? undefined : raw
-    }
-    if (typeof raw === 'string' || typeof raw === 'number') {
-      const parsed = new Date(raw)
-      if (!Number.isNaN(parsed.getTime())) {
-        return parsed
-      }
-    }
-    return undefined
+    return driveTokenExpiry(this.config.tokenExpiry)
   }
 
   /**
@@ -175,11 +165,9 @@ export class GoogleDriveService implements IStorageService {
       this.config.redirectUri = redirectUri
       this.auth.redirectUri = redirectUri
     }
-    const tokenExpiry = this.getTokenExpiryDate()
-    if (this.config.accessToken && tokenExpiry && new Date() < tokenExpiry) {
-      this.auth.setCredentials({ access_token: this.config.accessToken })
-    } else if (this.config.refreshToken) {
-      this.auth.setCredentials({ refresh_token: this.config.refreshToken })
+    const credentials = oauthCredentialsFromConfig(this.config)
+    if (credentials.refresh_token || credentials.access_token) {
+      this.auth.setCredentials(credentials)
     }
     this.drive = google.drive({ version: 'v3', auth: this.auth })
   }
@@ -199,10 +187,18 @@ export class GoogleDriveService implements IStorageService {
   /**
    * Ensure valid auth: refresh OAuth token if needed; no-op for service account.
    */
+  private accessTokenStillValid(): boolean {
+    const expiry = this.getTokenExpiryDate()
+    return Boolean(this.config.accessToken && expiry && new Date() < expiry)
+  }
+
   private async ensureAuth(): Promise<void> {
     if (this.isServiceAccount()) return
-    const tokenExpiry = this.getTokenExpiryDate()
-    if (!this.config.accessToken || (tokenExpiry && new Date() >= tokenExpiry)) {
+    const prepared = oauthCredentialsFromConfig(this.config)
+    if (prepared.refresh_token && !this.auth?.credentials?.refresh_token) {
+      this.auth.setCredentials(prepared)
+    }
+    if (!this.accessTokenStillValid()) {
       await this.refreshAccessToken()
     }
   }
@@ -270,13 +266,18 @@ export class GoogleDriveService implements IStorageService {
         }))
       }
       
+      const prepared = oauthCredentialsFromConfig(this.config)
+      if (prepared.refresh_token) this.auth.setCredentials(prepared)
       const { credentials } = await this.auth.refreshAccessToken()
-      
+      if (!credentials.refresh_token && this.config.refreshToken) {
+        credentials.refresh_token = this.config.refreshToken
+      }
+
       // Reset invalid_grant error tracking on successful refresh
       this.lastInvalidGrantError = 0
       this.config.accessToken = credentials.access_token
       this.config.tokenExpiry = credentials.expiry_date ? new Date(credentials.expiry_date) : undefined
-      
+
       // Update the auth instance
       this.auth.setCredentials(credentials)
       
@@ -692,9 +693,7 @@ export class GoogleDriveService implements IStorageService {
   async getFolderInfo(folderPath: string): Promise<StorageFolderInfo> {
     try {
       // Ensure we have a valid access token
-      if (!this.config.accessToken || (this.config.tokenExpiry && new Date() >= this.config.tokenExpiry)) {
-        await this.ensureAuth()
-      }
+      await this.ensureAuth()
 
       const folderId = await this.getFolderIdByPath(folderPath)
       if (!folderId) {
@@ -743,9 +742,7 @@ export class GoogleDriveService implements IStorageService {
   async listFolders(parentPath?: string): Promise<StorageFolderInfo[]> {
     try {
       // Ensure we have a valid access token
-      if (!this.config.accessToken || (this.config.tokenExpiry && new Date() >= this.config.tokenExpiry)) {
-        await this.ensureAuth()
-      }
+      await this.ensureAuth()
 
       const parentFolderId = parentPath ? await this.getFolderIdByPath(parentPath) || this.getRootFolderId() : this.getRootFolderId()
       
@@ -1052,9 +1049,7 @@ export class GoogleDriveService implements IStorageService {
   ): Promise<StorageUploadResult> {
     try {
       // Ensure we have a valid access token
-      if (!this.config.accessToken || (this.config.tokenExpiry && new Date() >= this.config.tokenExpiry)) {
-        await this.ensureAuth()
-      }
+      await this.ensureAuth()
 
       // Resolve folder path to folder ID if provided, otherwise use AppData root
       let parentFolderId = this.getRootFolderId()
@@ -1293,9 +1288,7 @@ export class GoogleDriveService implements IStorageService {
   async deleteFile(filePath: string): Promise<void> {
     try {
       // Ensure we have a valid access token
-      if (!this.config.accessToken || (this.config.tokenExpiry && new Date() >= this.config.tokenExpiry)) {
-        await this.ensureAuth()
-      }
+      await this.ensureAuth()
 
       // For Google Drive, we need to get the file ID first
       const fileId = await this.getFileIdByPath(filePath)
@@ -1315,9 +1308,7 @@ export class GoogleDriveService implements IStorageService {
   async getFileInfo(filePath: string): Promise<StorageFileInfo> {
     try {
       // Ensure we have a valid access token
-      if (!this.config.accessToken || (this.config.tokenExpiry && new Date() >= this.config.tokenExpiry)) {
-        await this.ensureAuth()
-      }
+      await this.ensureAuth()
 
       const fileId = await this.getFileIdByPath(filePath)
       if (!fileId) {
@@ -1355,9 +1346,7 @@ export class GoogleDriveService implements IStorageService {
   async listFiles(folderPath?: string, pageSize?: number): Promise<StorageFileInfo[]> {
     try {
       // Ensure we have a valid access token
-      if (!this.config.accessToken || (this.config.tokenExpiry && new Date() >= this.config.tokenExpiry)) {
-        await this.ensureAuth()
-      }
+      await this.ensureAuth()
 
       const parentFolderId = folderPath ? await this.getFolderIdByPath(folderPath) || this.getRootFolderId() : this.getRootFolderId()
       
@@ -1402,9 +1391,7 @@ export class GoogleDriveService implements IStorageService {
    * `folderPath` is relative to the configured Drive root. Throws if that folder is missing.
    */
   async listAllFiles(folderPath: string): Promise<StorageFileInfo[]> {
-    if (!this.config.accessToken || (this.config.tokenExpiry && new Date() >= this.config.tokenExpiry)) {
-      await this.ensureAuth()
-    }
+    await this.ensureAuth()
 
     const parentFolderId = await this.getFolderIdByPath(folderPath)
     if (!parentFolderId) {
@@ -1509,9 +1496,7 @@ export class GoogleDriveService implements IStorageService {
   async updateFileMetadata(filePath: string, metadata: Record<string, any>): Promise<void> {
     try {
       // Ensure we have a valid access token
-      if (!this.config.accessToken || (this.config.tokenExpiry && new Date() >= this.config.tokenExpiry)) {
-        await this.ensureAuth()
-      }
+      await this.ensureAuth()
 
       const fileId = await this.getFileIdByPath(filePath)
       if (!fileId) {
@@ -1610,9 +1595,7 @@ export class GoogleDriveService implements IStorageService {
 
     try {
       // Ensure we have a valid access token
-      if (!this.config.accessToken || (this.config.tokenExpiry && new Date() >= this.config.tokenExpiry)) {
-        await this.ensureAuth()
-      }
+      await this.ensureAuth()
 
       const rootFolderId = this.getRootFolderId()
       let parentFolderId: string
@@ -1867,9 +1850,7 @@ export class GoogleDriveService implements IStorageService {
 
   async getFileBufferById(fileId: string): Promise<Buffer | null> {
     try {
-      if (!this.config.accessToken || (this.config.tokenExpiry && new Date() >= this.config.tokenExpiry)) {
-        await this.ensureAuth()
-      }
+      await this.ensureAuth()
 
       const response = await this.driveFiles().get(
         { fileId, alt: 'media' },
@@ -1902,10 +1883,7 @@ export class GoogleDriveService implements IStorageService {
     try {
       this.logger.debug(`GoogleDriveService: Getting file buffer for path: ${filePath}`)
 
-      if (!this.config.accessToken || (this.config.tokenExpiry && new Date() >= this.config.tokenExpiry)) {
-        this.logger.debug('GoogleDriveService: Refreshing access token for getFileBuffer...')
-        await this.ensureAuth()
-      }
+      await this.ensureAuth()
 
       const fileId = await this.getFileIdByPath(filePath)
       if (!fileId) {

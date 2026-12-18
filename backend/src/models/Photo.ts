@@ -3,6 +3,8 @@ import mongoose, { Document, Schema, Types } from 'mongoose'
 export interface IPhoto extends Document {
   title: Record<string, string>
   description: Record<string, string>
+  /** Short English line for what the photo shows. The long text stays in description. */
+  landmark?: string
   filename: string
   originalFilename: string
   mimeType: string
@@ -99,6 +101,10 @@ export const PhotoSchema = new Schema<IPhoto>({
   description: {
     type: Schema.Types.Mixed,
     default: {}
+  },
+  landmark: {
+    type: String,
+    trim: true,
   },
   filename: {
     type: String,

@@ -55,6 +55,7 @@
 		_id: string;
 		title?: string | { en?: string; he?: string };
 		filename: string;
+		originalFilename?: string;
 		url?: string;
 		storage?: {
 			provider?: string;
@@ -70,6 +71,7 @@
 		processingStatus?: 'pending' | 'processing' | 'ready' | 'failed';
 		location?: string | { _id: string; name?: string | { en?: string; he?: string } } | null;
 		description?: string | { en?: string; he?: string } | null;
+		landmark?: string | null;
 		exif?: {
 			dateTime?: string | Date;
 			dateTimeOriginal?: string | Date;
@@ -132,6 +134,20 @@
 	
 	// Bulk operations
 	let selectedPhotoIds = $state(new Set<string>());
+	type DescribeJob = {
+		jobId: string;
+		status: 'running' | 'completed' | 'failed';
+		progress: number;
+		total: number;
+		current?: string;
+		updated: number;
+		placesCreated: number;
+		failed: number;
+		error?: string;
+	};
+	let describeJob = $state<DescribeJob | null>(null);
+	let describePollTimer: ReturnType<typeof setInterval> | null = null;
+	let describePollGeneration = 0;
 	/** Photo that a later Shift-click ranges from. */
 	let selectionAnchorId = $state<string | null>(null);
 	let showLocationDialog = $state(false);
@@ -219,9 +235,11 @@
 		}
 	}
 
-	async function loadPhotos() {
-		photosError = '';
-		photosLoading = true;
+	async function loadPhotos(options?: { quiet?: boolean }) {
+		if (!options?.quiet) {
+			photosError = '';
+			photosLoading = true;
+		}
 		try {
 			const response = await fetch(`/api/admin/albums/${albumId}/photos?t=${Date.now()}`, {
 				cache: 'no-store',
@@ -253,10 +271,12 @@
 			}
 		} catch (err) {
 			logger.error('Failed to fetch photos:', err);
-			photos = [];
-			photosError = handleError(err, $t('admin.failedToFetchPhotos'));
+			if (!options?.quiet) {
+				photos = [];
+				photosError = handleError(err, $t('admin.failedToFetchPhotos'));
+			}
 		} finally {
-			photosLoading = false;
+			if (!options?.quiet) photosLoading = false;
 		}
 	}
 
@@ -516,6 +536,12 @@
 		if (!loc) return null;
 		if (typeof loc === 'string') return loc || null;
 		return loc._id || null;
+	}
+
+	function photoBaseName(photo: Photo): string {
+		const raw = (photo.originalFilename || photo.filename || '').trim();
+		const slash = Math.max(raw.lastIndexOf('/'), raw.lastIndexOf('\\'));
+		return slash >= 0 ? raw.slice(slash + 1) : raw;
 	}
 
 	function photoDescriptionText(photo: Photo): string {
@@ -1107,8 +1133,98 @@
 		if (anyPhotoProcessing) startProcessingPollIfNeeded();
 	});
 
+	function stopDescribePoll() {
+		if (describePollTimer) {
+			clearInterval(describePollTimer);
+			describePollTimer = null;
+		}
+	}
+
+	function describeJobSeen(jobId: string): boolean {
+		try {
+			return sessionStorage.getItem(`describe-photos-seen:${jobId}`) === '1';
+		} catch {
+			return false;
+		}
+	}
+
+	function dismissDescribeJob() {
+		if (describeJob?.jobId) {
+			try {
+				sessionStorage.setItem(`describe-photos-seen:${describeJob.jobId}`, '1');
+			} catch {
+				/* private browsing */
+			}
+		}
+		describeJob = null;
+	}
+
+	async function refreshDescribeJob(jobId: string, generation: number) {
+		const response = await fetch(`/api/admin/photos/describe/job/${jobId}?t=${Date.now()}`, {
+			cache: 'no-store',
+			credentials: 'include'
+		});
+		const result = await response.json().catch(() => ({}));
+		if (generation !== describePollGeneration) return;
+		if (!response.ok || result.success === false || !result.data) return;
+		const previous = describeJob?.progress;
+		describeJob = result.data;
+		if (result.data.status === 'running') {
+			if (result.data.progress !== previous) {
+				void loadPhotos({ quiet: true });
+				void loadLocations();
+			}
+			return;
+		}
+		stopDescribePoll();
+		await loadPhotos({ quiet: true });
+		await loadLocations();
+	}
+
+	function watchDescribeJob(jobId: string) {
+		stopDescribePoll();
+		const generation = ++describePollGeneration;
+		void refreshDescribeJob(jobId, generation);
+		describePollTimer = setInterval(() => void refreshDescribeJob(jobId, generation), 2000);
+	}
+
+	async function resumeDescribeJob() {
+		const response = await fetch(`/api/admin/photos/describe/album/${albumId}?t=${Date.now()}`, {
+			cache: 'no-store',
+			credentials: 'include'
+		});
+		const result = await response.json().catch(() => ({}));
+		const job = (result.data?.jobId ? result.data : result.jobId ? result : null) as DescribeJob | null;
+		if (!job?.jobId) return;
+		if (job.status !== 'running' && describeJobSeen(job.jobId)) return;
+		describeJob = job;
+		if ((job.updated || 0) > 0 || (job.progress || 0) > 0) {
+			void loadPhotos({ quiet: true });
+			void loadLocations();
+		}
+		if (job.status === 'running') watchDescribeJob(job.jobId);
+	}
+
+	async function startDescribePhotos() {
+		if (selectedPhotoIds.size === 0 || describeJob?.status === 'running') return;
+		const response = await fetch('/api/admin/photos/describe', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			credentials: 'include',
+			body: JSON.stringify({ albumId, photoIds: Array.from(selectedPhotoIds) })
+		});
+		const result = await response.json().catch(() => ({}));
+		if (!response.ok || result.success === false || !result.data?.jobId) {
+			adminToast.error({ title: result.message || result.error || $t('admin.describePhotosFailed') });
+			return;
+		}
+		describeJob = result.data;
+		watchDescribeJob(result.data.jobId);
+	}
+
 	onMount(async () => {
 		await Promise.all([loadAlbum(), loadPhotos(), loadVideos(), loadLocations(), loadChildAlbums()]);
+		void resumeDescribeJob();
 	});
 
 	onDestroy(() => {
@@ -1116,6 +1232,7 @@
 			clearInterval(processingPollTimer);
 			processingPollTimer = null;
 		}
+		stopDescribePoll();
 	});
 </script>
 
@@ -1292,6 +1409,43 @@
 					{/if}
 				</div>
 
+				{#if describeJob}
+					<div class="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/60 dark:bg-amber-950/30">
+						<div class="flex items-start justify-between gap-3">
+							<p class="text-sm text-amber-950 dark:text-amber-100">
+								{#if describeJob.status === 'running'}
+									{describeJob.current
+										? $t('admin.describePhotosProgress')
+												.replace('{current}', describeJob.current)
+												.replace('{progress}', String(describeJob.progress))
+												.replace('{total}', String(describeJob.total))
+										: $t('admin.describePhotosReading')
+												.replace('{progress}', String(describeJob.progress))
+												.replace('{total}', String(describeJob.total))}
+									{#if describeJob.error}
+										{' '}{describeJob.error}
+									{/if}
+								{:else}
+									{$t('admin.describePhotosDone')
+										.replace('{updated}', String(describeJob.updated))
+										.replace('{created}', String(describeJob.placesCreated))}
+									{#if describeJob.failed > 0}
+										{' '}{$t('admin.describePhotosFailedCount').replace('{failed}', String(describeJob.failed))}
+									{/if}
+									{#if describeJob.error}
+										{' '}{describeJob.error}
+									{/if}
+								{/if}
+							</p>
+							{#if describeJob.status !== 'running'}
+								<button type="button" class={btnGhostSm} onclick={dismissDescribeJob}>
+									{$t('admin.describePhotosDismiss')}
+								</button>
+							{/if}
+						</div>
+					</div>
+				{/if}
+
 				{#if selectedPhotoIds.size > 0}
 					<div
 						class="sticky top-4 z-40 mb-4 overflow-visible rounded-lg border border-[color-mix(in_oklab,var(--color-primary-500)_22%,transparent)] bg-[color-mix(in_oklab,var(--color-primary-500)_10%,transparent)] shadow-sm dark:border-[color-mix(in_oklab,var(--color-primary-400)_25%,transparent)] dark:bg-[color-mix(in_oklab,var(--color-primary-500)_12%,transparent)]"
@@ -1410,6 +1564,17 @@
 											class="block w-full px-3 py-2 text-left text-sm hover:bg-(--color-surface-100-900)"
 											onclick={() => {
 												(document.activeElement as HTMLElement)?.blur?.();
+												void startDescribePhotos();
+											}}
+											disabled={isBulkUpdating || describeJob?.status === 'running'}
+										>
+											{$t('admin.describePhotos')}
+										</button>
+										<button
+											type="button"
+											class="block w-full px-3 py-2 text-left text-sm hover:bg-(--color-surface-100-900)"
+											onclick={() => {
+												(document.activeElement as HTMLElement)?.blur?.();
 												openMetadataDialog();
 											}}
 											disabled={isBulkUpdating}
@@ -1472,7 +1637,8 @@
 					{@const isFailed = photo.processingStatus === 'failed'}
 					{@const takenAtLabel = formatPhotoTakenAt(photo)}
 					{@const locationLabel = photoLocationLabel(photo)}
-					{@const landmarkLabel = photoDescriptionText(photo)}
+					{@const baseName = photoBaseName(photo)}
+					{@const landmarkLabel = (photo.landmark || '').trim() || photoDescriptionText(photo)}
 					{@const tileAspect = photoTileAspectRatio(photo)}
 					<div
 						class="relative z-0 group select-none"
@@ -1603,6 +1769,11 @@
 							{/if}
 						</div>
 						<div class="mt-1.5 min-w-0 space-y-0.5 px-0.5">
+							{#if baseName}
+								<p class="truncate text-[11px] font-medium leading-tight text-(--color-surface-900-100)" title={baseName}>
+									{baseName}
+								</p>
+							{/if}
 							<p
 								class="flex items-center gap-1 text-[11px] leading-tight {takenAtLabel
 									? 'text-(--color-surface-700-300)'

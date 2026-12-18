@@ -11,6 +11,11 @@ export class UpdatePhotoDto {
 	
 	@IsOptional()
 	description?: string | MultiLangText;
+
+	/** Short line shown under the place on the album. */
+	@IsString()
+	@IsOptional()
+	landmark?: string;
 	
 	@IsBoolean()
 	@IsOptional()

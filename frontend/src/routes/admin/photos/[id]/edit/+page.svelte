@@ -24,7 +24,9 @@
 		_id: string;
 		title?: string | { en?: string; he?: string };
 		description?: string | { en?: string; he?: string };
+		landmark?: string | null;
 		filename: string;
+		originalFilename?: string;
 		storage?: {
 			provider?: string;
 			url?: string;
@@ -199,6 +201,7 @@ $effect(() => {
 	let formData = $state({
 		title: {} as Record<string, string>,
 		description: {} as Record<string, string>,
+		landmark: '',
 		isPublished: false,
 		isLeading: false,
 		isGalleryLeading: false,
@@ -312,6 +315,7 @@ $effect(() => {
 			if (photo) {
 				formData.title =
 					typeof photo.title === 'string' ? { en: photo.title } : photo.title || {};
+				formData.landmark = (photo.landmark || '').trim();
 				formData.description =
 					typeof photo.description === 'string'
 						? { en: photo.description }
@@ -355,6 +359,7 @@ $effect(() => {
 							? photo.location
 							: (photo.location as any)._id?.toString() || String(photo.location)
 						: null;
+				void rememberLocation(formData.location);
 				formData.metadata =
 					photo.metadata && typeof photo.metadata === 'object'
 						? { ...photo.metadata }
@@ -399,6 +404,7 @@ $effect(() => {
 
 			const updateData: Record<string, unknown> = {
 				title: formData.title,
+				landmark: formData.landmark,
 				description: formData.description,
 				isPublished: formData.isPublished,
 				isLeading: formData.isLeading,
@@ -737,6 +743,7 @@ $effect(() => {
 					ancestors: location.ancestors,
 				}));
 			}
+			await rememberLocation(formData.location);
 		} catch (error) {
 			logger.error('Failed to load options:', error);
 		} finally {
@@ -1107,6 +1114,28 @@ $effect(() => {
 		return locationHierarchyLabel(location, $currentLanguage) || 'Unknown';
 	}
 
+	/** The place list is capped. Load the photo's place on its own so the name still shows. */
+	async function rememberLocation(locationId: string | null) {
+		if (!locationId || locations.some((item) => item._id === locationId)) return;
+		try {
+			const response = await fetch(`/api/admin/locations/${locationId}`, {
+				credentials: 'include',
+				cache: 'no-store',
+			});
+			if (!response.ok) return;
+			const body = await response.json();
+			const location = body.data ?? body;
+			const id = location?._id?.toString?.() || (location?._id ? String(location._id) : '');
+			if (!id || !location?.name || locations.some((item) => item._id === id)) return;
+			locations = [
+				...locations,
+				{ _id: id, name: location.name, ancestors: location.ancestors },
+			];
+		} catch (err) {
+			logger.error('Failed to load the photo location:', err);
+		}
+	}
+
 	onMount(() => {
 		if (!browser) {
 			loading = false;
@@ -1366,6 +1395,23 @@ $effect(() => {
 						/>
 					</div>
 
+					<!-- Landmark -->
+					<div>
+						<label for="photo-landmark" class="block text-sm font-medium text-(--color-surface-800-200) mb-2">
+							Landmark
+						</label>
+						<input
+							id="photo-landmark"
+							type="text"
+							value={formData.landmark}
+							oninput={(event) => {
+								formData = { ...formData, landmark: (event.currentTarget as HTMLInputElement).value };
+							}}
+							placeholder="Short line under the place on the album"
+							class="w-full rounded-md border border-surface-300-700 bg-(--color-surface-50-950) px-3 py-2 text-sm text-(--color-surface-900-100)"
+						/>
+					</div>
+
 					<!-- Description -->
 					<div>
 						<div class="block text-sm font-medium text-(--color-surface-800-200) mb-2">
@@ -1595,10 +1641,9 @@ $effect(() => {
 									<!-- Selected Location Display -->
 									{#if formData.location}
 										{@const location = locations.find(l => l._id === formData.location)}
-										{#if location}
-											<div class="mb-2">
-												<span class="inline-flex items-center gap-1 px-2 py-1 bg-purple-100 text-purple-800 text-sm rounded-md">
-													{getLocationName(location)}
+										<div class="mb-2">
+											<span class="inline-flex items-center gap-1 px-2 py-1 bg-purple-100 text-purple-800 text-sm rounded-md">
+												{location ? getLocationName(location) : 'Saved place'}
 													<button
 														type="button"
 														onclick={() => {
@@ -1610,7 +1655,6 @@ $effect(() => {
 													</button>
 												</span>
 											</div>
-										{/if}
 									{/if}
 									<!-- Add Location Button -->
 									<button

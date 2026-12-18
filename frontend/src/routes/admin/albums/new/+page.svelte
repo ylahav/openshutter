@@ -226,10 +226,13 @@
 			const result = await response.json();
 
 			if (result.success && result.data) {
+				const newId = result.data._id?.toString?.() || result.data._id || result.data.id;
 				success = $t('admin.albumCreatedSuccessfully');
-				setTimeout(() => {
+				if (newId) {
+					goto(`/admin/albums/${newId}`);
+				} else {
 					goto('/admin/albums');
-				}, 1500);
+				}
 			} else {
 				error = result.error || $t('admin.failedToCreateAlbum');
 			}
