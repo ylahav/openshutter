@@ -24,8 +24,8 @@
     "test:e2e:headed": "playwright test --headed"
   },
   "devDependencies": {
-    "@playwright/test": "^1.62.1",
-    "concurrently": "^10.0.5"
+    "@playwright/test": "^1.66.0",
+    "concurrently": "^10.1.0"
   },
   "keywords": [
     "photo-gallery",

@@ -61,7 +61,9 @@
 	let folderError: string | null = $state(null);
 
 	let importFolderPath = $state('');
-	let importFolderFromAlbum = $state(false);
+	/** Why the path field was filled: last import, or the album’s Drive folder. */
+	let importFolderHint: 'import' | 'album' | null = $state(null);
+	let albumStoragePath = $state('');
 	let isImporting = $state(false);
 	let importError: string | null = $state(null);
 	let importJob: {
@@ -147,9 +149,9 @@
 			showError('No Album Selected', 'Open this page from an album, then import photos into it.');
 			return;
 		}
-		const folderPath = importFolderPath.trim();
+		const folderPath = importFolderPath.trim() || albumStoragePath.trim();
 		if (!folderPath) {
-			importError = 'Enter a folder path relative to the Drive root.';
+			importError = 'Enter a folder path relative to the Drive root, or open an album that has a Drive folder.';
 			return;
 		}
 		stopImportPoll();
@@ -224,10 +226,18 @@
 						? name
 						: MultiLangUtils.getTextValue(name, $currentLanguage) || 'Album';
 				albumName = nameText;
-				const savedFolder = typeof album.importSourcePath === 'string' ? album.importSourcePath.trim() : '';
-				if (savedFolder && !importFolderPath.trim()) {
-					importFolderPath = savedFolder;
-					importFolderFromAlbum = true;
+				albumStoragePath =
+					typeof album.storagePath === 'string' ? album.storagePath.trim() : '';
+				const savedFolder =
+					typeof album.importSourcePath === 'string' ? album.importSourcePath.trim() : '';
+				if (!importFolderPath.trim()) {
+					if (savedFolder) {
+						importFolderPath = savedFolder;
+						importFolderHint = 'import';
+					} else if (albumStoragePath) {
+						importFolderPath = albumStoragePath;
+						importFolderHint = 'album';
+					}
 				}
 			}
 		} catch (error) {
@@ -1585,8 +1595,12 @@
 				<h2 class="text-xl font-semibold text-(--color-surface-950-50) mb-4">Import from Drive</h2>
 				<p class="text-sm text-(--color-surface-600-400) mb-6">
 					Put this album’s photos in a folder inside the Google Drive folder from Admin → Storage.
-					Enter the path inside that folder, for example <span class="font-medium">2024/italy</span>.
+					The path is inside that folder, for example <span class="font-medium">2024/italy</span>.
 					Leave out the Admin → Storage folder’s own name.
+					Leave the path empty to use this album’s Drive folder
+					{#if albumStoragePath}
+						(<span class="font-medium">{albumStoragePath}</span>)
+					{/if}.
 					Import reads each photo in the folder and adds it to this album the same way an upload does: duplicate check, thumbnails, EXIF, and a database record.
 					The original file stays in that Drive folder. Photos in subfolders are not included.
 					If that folder also contains <span class="font-medium">locations.json</span>, each photo is matched by filename.
@@ -1603,20 +1617,28 @@
 							type="text"
 							bind:value={importFolderPath}
 							disabled={isImporting || !albumId}
-							placeholder="2024/italy"
-							oninput={() => (importFolderFromAlbum = false)}
+							placeholder={albumStoragePath || '2024/italy'}
+							oninput={() => (importFolderHint = null)}
 							class="w-full rounded-md border border-surface-300-700 bg-surface-50-950 px-3 py-2 text-sm text-(--color-surface-950-50) disabled:opacity-50"
 						/>
-						{#if importFolderFromAlbum}
+						{#if importFolderHint === 'import'}
 							<p class="mt-2 text-xs text-(--color-surface-600-400)">
 								This is the folder used the last time this album was imported.
+							</p>
+						{:else if importFolderHint === 'album'}
+							<p class="mt-2 text-xs text-(--color-surface-600-400)">
+								This is the album’s folder on Drive.
+							</p>
+						{:else if albumStoragePath}
+							<p class="mt-2 text-xs text-(--color-surface-600-400)">
+								Leave empty to import from the album’s Drive folder ({albumStoragePath}).
 							</p>
 						{/if}
 					</div>
 					<button
 						type="button"
 						onclick={() => void startDriveImport()}
-						disabled={isImporting || !albumId || !importFolderPath.trim()}
+						disabled={isImporting || !albumId || !(importFolderPath.trim() || albumStoragePath)}
 						class="{adminBtnPrimarySm} {adminRingPrimary} disabled:opacity-50 disabled:cursor-not-allowed"
 					>
 						{isImporting ? 'Importing…' : 'Import photos'}

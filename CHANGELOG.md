@@ -1,5 +1,8 @@
 ## [1.9.0] - 2026-12-18
 
+### Changed
+- **Import from Drive.** When the folder path is empty, the album’s own Drive folder is used. The form suggests that folder (or the last import path) when you open the page.
+
 ### Added
 - **Describe photos.** On an album, select photos and choose Describe photos. Gemini writes each photo’s place, a short landmark, and English and Hebrew descriptions. The work continues if you leave the page. Refreshing the album shows progress again. Each photo is saved as soon as it is described. A GPS reading already on the photo is kept instead of Gemini’s coordinates. When Gemini hits its limit or does not answer, the job stops; photos already described stay saved. Photo edit shows the place, landmark, and both descriptions. Requires `GEMINI_API_KEY`. Set `GEMINI_MODEL` to choose the model (default `gemini-3.5-flash-lite`). Guide: [`docs/guides/PHOTO_UPLOAD.md`](docs/guides/PHOTO_UPLOAD.md).
 

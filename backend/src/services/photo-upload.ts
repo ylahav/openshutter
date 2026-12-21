@@ -1373,14 +1373,6 @@ export class PhotoUploadService {
     uploadedBy?: string
     role?: string
   }): Promise<DriveImportStart> {
-    const folderPath = normalizeStorageFolderPath(options.folderPath || '')
-    if (!folderPath) {
-      return {
-        ok: false,
-        status: 400,
-        error: 'Enter a folder path relative to the Drive root, such as 2024/italy.',
-      }
-    }
     if (!options.albumId || !ObjectId.isValid(options.albumId)) {
       return { ok: false, status: 400, error: 'Choose an album before importing photos.' }
     }
@@ -1409,6 +1401,18 @@ export class PhotoUploadService {
         ok: false,
         status: 400,
         error: 'Import from a Drive folder works when this album uses Google Drive storage.',
+      }
+    }
+
+    // Empty path → the album’s own Drive folder (storagePath).
+    const folderPath =
+      normalizeStorageFolderPath(options.folderPath || '') ||
+      normalizeStorageFolderPath(String(album.storagePath || ''))
+    if (!folderPath) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Enter a folder path relative to the Drive root, such as 2024/italy.',
       }
     }
 
